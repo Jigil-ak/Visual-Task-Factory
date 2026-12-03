@@ -1,0 +1,14 @@
+psycopg2-binary>=2.9.9
+python-dotenv>=1.0.1
+pandas>=2.2.0
+numpy>=1.26.4
+faker>=24.0.0
+matplotlib>=3.8.4
+seaborn>=0.13.2
+Pillow>=10.3.0
+google-genai>=1.0.0
+groq>=0.11.0
+openai>=1.30.0
+streamlit>=1.35.0
+plotly>=5.22.0
+tenacity>=8.3.0
