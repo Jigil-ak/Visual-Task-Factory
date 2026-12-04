@@ -51,6 +51,7 @@
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ request.get_full_path }}">
     <button type="submit" class="btn-primary">⚡ Run Verifier Now</button>
+    <p class="verify-note">Scores all non-API-error responses in the database.</p>
   </form>
   {% endif %}
 </aside>
@@ -64,7 +65,7 @@
 </main>
 
 <div class="toasts">
-  {% for m in messages %}<div class="toast {{ m.tags }}">{{ m }}</div>{% endfor %}
+  {% for m in messages %}<div class="toast {{ m.tags }}" role="{% if m.tags == 'error' %}alert{% else %}status{% endif %}" aria-live="{% if m.tags == 'error' %}assertive{% else %}polite{% endif %}">{{ m }}</div>{% endfor %}
 </div>
 <script>
   document.querySelectorAll('.toast').forEach(t => setTimeout(() => t.classList.add('hide'), 5000));

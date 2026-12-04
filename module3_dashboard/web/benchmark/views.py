@@ -34,7 +34,11 @@ def _load(request: HttpRequest):
 
 def _db_error(request: HttpRequest, exc: Exception) -> HttpResponse:
     log.exception("Database error")
-    return render(request, "benchmark/db_error.html", {"error": str(exc)}, status=503)
+    detail = str(exc) if settings.DEBUG else None
+    return render(request, "benchmark/db_error.html", {
+        "error": "The dashboard could not load benchmark data. Check the database connection and schema.",
+        "detail": detail,
+    }, status=503)
 
 
 def dashboard(request: HttpRequest) -> HttpResponse:
@@ -46,38 +50,41 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         page="dashboard",
         kpi=data.kpis(tasks, evals),
         charts=data.build_charts(evals),
-        leaderboard=data.leaderboard_rows(evals),
+        leaderboard=data.leaderboard_rows(evals, len(tasks)),
     )
     return render(request, "benchmark/dashboard.html", ctx)
 
 
 def matrix(request: HttpRequest) -> HttpResponse:
     try:
-        _, _, evals, ctx = _load(request)
+        _, tasks, evals, ctx = _load(request)
     except Exception as exc:  # noqa: BLE001
         return _db_error(request, exc)
-    models, rows, summary = data.comparison_matrix(evals)
+    models, rows, summary = data.comparison_matrix(tasks, evals)
     ctx.update(page="matrix", models=models, rows=rows, summary=summary)
     return render(request, "benchmark/matrix.html", ctx)
 
 
 def inspector(request: HttpRequest) -> HttpResponse:
     try:
-        tasks_all, _, evals, ctx = _load(request)
+        _, tasks, evals, ctx = _load(request)
     except Exception as exc:  # noqa: BLE001
         return _db_error(request, exc)
 
     failed_only = request.GET.get("failed") == "1"
-    ids = sorted(int(t) for t in evals["task_id"].unique()) if not evals.empty else []
-    if failed_only and ids:
-        all_ok = evals.groupby("task_id")["correct"].all()
-        ids = [t for t in ids if not bool(all_ok.get(t, True))]
+    ids = sorted(int(task_id) for task_id in tasks["task_id"].unique()) if not tasks.empty else []
+    if failed_only:
+        issue_rows = evals[evals["state"].isin(["wrong", "api_error", "unverified"])]
+        issue_ids = set(int(task_id) for task_id in issue_rows["task_id"].unique())
+        ids = [task_id for task_id in ids if task_id in issue_ids]
 
     options = []
     for t in ids:
-        d = data.task_detail(tasks_all, t)
+        d = data.task_detail(tasks, t)
         if d:
-            options.append({"id": t, "label": f"#{t} · {d['domain']} · {d['difficulty']} · {d['chart_type']}"})
+            has_results = not evals[evals["task_id"] == t].empty
+            suffix = "" if has_results else " · no evaluations"
+            options.append({"id": t, "label": f"#{t} · {d['domain']} · {d['difficulty']} · {d['chart_type']}{suffix}"})
 
     try:
         selected = int(request.GET.get("task", ""))
@@ -88,7 +95,7 @@ def inspector(request: HttpRequest) -> HttpResponse:
 
     ctx.update(
         page="inspector", failed_only=failed_only, options=options, selected=selected,
-        task=data.task_detail(tasks_all, selected) if selected else None,
+        task=data.task_detail(tasks, selected) if selected else None,
         task_evals=data.task_evaluations(evals, selected) if selected else [],
     )
     return render(request, "benchmark/inspector.html", ctx)
@@ -104,7 +111,8 @@ def verify(request: HttpRequest) -> HttpResponse:
         )
     except Exception as exc:  # noqa: BLE001
         log.exception("Verifier failed")
-        messages.error(request, f"Verifier failed: {exc}")
+        detail = f" {exc}" if settings.DEBUG else " Check the server logs for details."
+        messages.error(request, f"Verifier failed.{detail}")
     nxt = request.POST.get("next", "")
     return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else "benchmark:dashboard")
 

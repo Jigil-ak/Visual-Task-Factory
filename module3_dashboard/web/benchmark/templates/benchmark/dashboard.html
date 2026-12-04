@@ -1,50 +1,59 @@
 {% extends "benchmark/base.html" %}
 {% block title %}Overview{% endblock %}
 {% block heading %}Model Benchmark Overview{% endblock %}
-{% block subheading %}{{ kpi.evaluations }} evaluations across {{ kpi.total_tasks }} chart tasks{% endblock %}
+{% block subheading %}{{ kpi.evaluations }} model requests · {{ kpi.verified }} verifier-scored responses · {{ kpi.total_tasks }} filtered tasks{% endblock %}
 
 {% block content %}
 <section class="kpis">
-  <div class="kpi"><div class="kpi-label">Total Visual Tasks</div><div class="kpi-value">{{ kpi.total_tasks }}</div></div>
-  <div class="kpi"><div class="kpi-label">Models Benchmarked</div><div class="kpi-value">{{ kpi.models }}</div></div>
-  <div class="kpi accent"><div class="kpi-label">Top Performing Model</div><div class="kpi-value small">{{ kpi.top_model }}</div><div class="kpi-delta">{{ kpi.top_acc }}% accuracy</div></div>
-  <div class="kpi"><div class="kpi-label">Avg Inference Latency</div><div class="kpi-value">{% if kpi.avg_latency is not None %}{{ kpi.avg_latency }}<span class="unit"> ms</span>{% else %}—{% endif %}</div></div>
+  <div class="kpi"><div class="kpi-label">Visual tasks</div><div class="kpi-value">{{ kpi.total_tasks }}</div><div class="kpi-note">In the current filter</div></div>
+  <div class="kpi"><div class="kpi-label">Models evaluated</div><div class="kpi-value">{{ kpi.models }}</div><div class="kpi-note">{{ kpi.evaluations }} total requests</div></div>
+  <div class="kpi accent"><div class="kpi-label">Best answer accuracy</div><div class="kpi-value">{% if kpi.top_acc is not None %}{{ kpi.top_acc }}<span class="unit">%</span>{% else %}—{% endif %}</div><div class="kpi-note">{{ kpi.top_model }}</div></div>
+  <div class="kpi"><div class="kpi-label">Provider success</div><div class="kpi-value">{% if kpi.api_success_pct is not None %}{{ kpi.api_success_pct }}<span class="unit">%</span>{% else %}—{% endif %}</div><div class="kpi-note">{{ kpi.api_errors }} API errors</div></div>
+  <div class="kpi"><div class="kpi-label">Average latency</div><div class="kpi-value">{% if kpi.avg_latency is not None %}{{ kpi.avg_latency }}<span class="unit"> ms</span>{% else %}—{% endif %}</div><div class="kpi-note">Successful provider calls</div></div>
 </section>
 
+<div class="banner info">Accuracy uses responses scored by the verifier. Parse and type errors count as incorrect; API errors and pending responses are reported separately.</div>
 {% if kpi.unverified %}
-<div class="banner warn">{{ kpi.unverified }} evaluation{{ kpi.unverified|pluralize }} not verified yet — click <b>⚡ Run Verifier Now</b>.</div>
+<div class="banner warn">{{ kpi.unverified }} response{{ kpi.unverified|pluralize }} still need verification — click <b>⚡ Run Verifier Now</b>.</div>
 {% endif %}
 
 {% if not charts %}
 <div class="empty">
-  <div class="empty-icon">📭</div>
-  <h3>No evaluations match these filters</h3>
-  <p>Run Module 2 (<code>python module2_router/run_evaluations.py</code>), then the verifier.</p>
+  <div class="empty-icon">▤</div>
+  <h3>{% if kpi.evaluations %}No verified answers match these filters{% else %}No evaluations match these filters{% endif %}</h3>
+  <p>Run Module 2 to collect responses. Then use <b>Run Verifier Now</b> to calculate answer accuracy.</p>
 </div>
 {% else %}
+{% if charts.leaderboard or charts.difficulty %}
 <section class="grid-2">
-  <div class="card"><div class="card-title">Model Accuracy Leaderboard</div><div id="leaderboard" class="plot"></div></div>
-  <div class="card"><div class="card-title">Accuracy by Difficulty</div><div id="difficulty" class="plot"></div></div>
+  {% if charts.leaderboard %}<div class="card"><div class="card-title">Answer accuracy by model</div><p class="card-note">Correct responses divided by verifier-scored responses. API errors and pending responses are excluded.</p><div id="leaderboard" class="plot"></div></div>{% endif %}
+  {% if charts.difficulty %}<div class="card"><div class="card-title">Answer accuracy by difficulty</div><p class="card-note">Only verifier-scored responses are included.</p><div id="difficulty" class="plot"></div></div>{% endif %}
 </section>
+{% endif %}
+{% if charts.errors or charts.latency %}
 <section class="grid-3-2">
-  <div class="card"><div class="card-title">Error Taxonomy per Model</div><div id="errors" class="plot"></div></div>
-  <div class="card"><div class="card-title">Latency Distribution</div><div id="latency" class="plot"></div></div>
+  {% if charts.errors %}<div class="card"><div class="card-title">Evaluation outcomes by model</div><p class="card-note">Includes correct, incorrect, API error, and unverified records.</p><div id="errors" class="plot"></div></div>{% endif %}
+  {% if charts.latency %}<div class="card"><div class="card-title">Latency distribution</div><p class="card-note">Successful provider calls only.</p><div id="latency" class="plot"></div></div>{% endif %}
 </section>
-<section class="grid-2">
-  <div class="card"><div class="card-title">Accuracy by Domain</div><div id="domain_heatmap" class="plot"></div></div>
-  <div class="card">
-    <div class="card-title">Leaderboard</div>
-    <table class="table">
-      <thead><tr><th>#</th><th>Model</th><th>Provider</th><th class="num">Score</th><th>Accuracy</th><th class="num">Median latency</th></tr></thead>
+{% endif %}
+  {% if charts.domain_heatmap %}
+<section class="card"><div class="card-title">Answer accuracy by domain</div><div id="domain_heatmap" class="plot"></div></section>
+{% endif %}
+<section class="card scorecard-card">
+  <div class="card-title">Model scorecard</div>
+  <div class="scorecard-wrap">
+    <table class="table scorecard-table">
+      <thead><tr><th>#</th><th>Model</th><th>Provider</th><th>Answer accuracy</th><th>Task coverage</th><th class="num">API errors</th><th class="num">Median latency</th></tr></thead>
       <tbody>
       {% for r in leaderboard %}
         <tr>
           <td><span class="rank r{{ r.rank }}">{{ r.rank }}</span></td>
-          <td class="mono">{{ r.model }}</td>
+          <td class="mono model-name">{{ r.model }}</td>
           <td><span class="chip">{{ r.provider }}</span></td>
-          <td class="num">{{ r.correct }}/{{ r.total }}</td>
-          <td><div class="bar"><div style="width: {{ r.accuracy }}%"></div></div><span class="bar-label">{{ r.accuracy }}%</span></td>
-          <td class="num">{% if r.latency is not None %}{{ r.latency }} ms{% else %}—{% endif %}</td>
+          <td class="accuracy-cell">{% if r.accuracy is not None %}<div class="bar"><div style="width: {{ r.accuracy }}%"></div></div><span class="bar-label">{{ r.correct }}/{{ r.verified }} | {{ r.accuracy }}%</span>{% else %}<span class="muted">No scored responses</span>{% endif %}</td>
+          <td class="coverage-cell"><b>{{ r.attempts }}/{{ kpi.total_tasks }}</b><span>tasks | {{ r.coverage_pct }}%</span></td>
+          <td class="num">{{ r.api_errors }}</td>
+          <td class="num">{% if r.latency is not None %}{{ r.latency }} ms{% else %}--{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
