@@ -202,7 +202,10 @@ class VLMRouter:
             api_key = self._require_env("GEMINI_API_KEY", "google")
             self._clients["google"] = genai.Client(
                 api_key=api_key,
-                http_options=genai_types.HttpOptions(timeout=int(self.timeout_seconds * 1000)),
+                http_options=genai_types.HttpOptions(
+                    api_version="v1beta",
+                    timeout=int(self.timeout_seconds * 1000),
+                ),
             )
         return self._clients["google"]
 
