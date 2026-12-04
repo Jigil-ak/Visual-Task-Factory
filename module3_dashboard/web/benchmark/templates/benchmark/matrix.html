@@ -1,0 +1,45 @@
+{% extends "benchmark/base.html" %}
+{% block title %}Comparison Matrix{% endblock %}
+{% block heading %}Live Comparison Matrix{% endblock %}
+{% block subheading %}Every task × every model. Click a row to inspect it.{% endblock %}
+
+{% block content %}
+{% if not rows %}
+<div class="empty"><div class="empty-icon">📭</div><h3>No evaluations match these filters</h3></div>
+{% else %}
+<div class="card flush">
+  <div class="table-wrap">
+    <table class="table matrix">
+      <thead>
+        <tr>
+          <th>ID</th><th>Domain</th><th>Difficulty</th><th class="q">Question</th>
+          {% for m in models %}<th class="model-col"><span>{{ m }}</span></th>{% endfor %}
+          <th class="num">Passed</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="clickable" onclick="location.href='{% url 'benchmark:inspector' %}?task={{ r.task_id }}{% if qs %}&{{ qs }}{% endif %}'">
+          <td class="mono">#{{ r.task_id }}</td>
+          <td><span class="chip">{{ r.domain }}</span></td>
+          <td><span class="pill {{ r.difficulty }}">{{ r.difficulty }}</span></td>
+          <td class="q" title="{{ r.question }}">{{ r.question|truncatechars:90 }}</td>
+          {% for c in r.cells %}
+            <td class="cell {{ c.state }}" title="{{ c.title }}">{% if c.state == 'pass' %}✅{% elif c.state == 'fail' %}❌{% else %}—{% endif %}</td>
+          {% endfor %}
+          <td class="num"><b>{{ r.passed }}</b>/{{ r.attempted }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="4"><b>Total score · accuracy</b></td>
+          {% for s in summary %}<td class="cell total">{{ s }}</td>{% endfor %}
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
