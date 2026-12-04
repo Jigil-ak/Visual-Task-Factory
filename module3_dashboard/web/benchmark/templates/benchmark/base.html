@@ -1,0 +1,80 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard{% endblock %} · Visual Task Factory</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'benchmark/app.css' %}">
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand">
+    <div class="logo">VT</div>
+    <div><div class="brand-name">Visual Task Factory</div><div class="brand-sub">VLM chart-reasoning benchmark</div></div>
+  </div>
+
+  <nav class="nav">
+    <a href="{% url 'benchmark:dashboard' %}{% if qs %}?{{ qs }}{% endif %}" class="{% if page == 'dashboard' %}active{% endif %}">📊 Overview</a>
+    <a href="{% url 'benchmark:matrix' %}{% if qs %}?{{ qs }}{% endif %}" class="{% if page == 'matrix' %}active{% endif %}">🧮 Comparison Matrix</a>
+    <a href="{% url 'benchmark:inspector' %}{% if qs %}?{{ qs }}{% endif %}" class="{% if page == 'inspector' %}active{% endif %}">🔍 Failure Inspector</a>
+  </nav>
+
+  {% if filters %}
+  <form method="get" class="filters">
+    <div class="section-label">Filters</div>
+    <label>Domain
+      <select name="domain" onchange="this.form.submit()">
+        <option value="All">All</option>
+        {% for d in domains %}<option value="{{ d }}" {% if filters.domain == d %}selected{% endif %}>{{ d|title }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Difficulty
+      <select name="difficulty" onchange="this.form.submit()">
+        <option value="All">All</option>
+        {% for d in difficulties %}<option value="{{ d }}" {% if filters.difficulty == d %}selected{% endif %}>{{ d|title }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Chart type
+      <select name="chart_type" onchange="this.form.submit()">
+        <option value="All">All</option>
+        {% for c in chart_types %}<option value="{{ c }}" {% if filters.chart_type == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+    </label>
+    {% if page == 'inspector' and failed_only %}<input type="hidden" name="failed" value="1">{% endif %}
+    {% if qs %}<a class="reset" href="?">Reset filters</a>{% endif %}
+  </form>
+
+  <form method="post" action="{% url 'benchmark:verify' %}" class="verify-form" onsubmit="this.querySelector('button').classList.add('loading')">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <button type="submit" class="btn-primary">⚡ Run Verifier Now</button>
+  </form>
+  {% endif %}
+</aside>
+
+<main class="main">
+  <header class="topbar">
+    <h1>{% block heading %}{% endblock %}</h1>
+    <div class="topbar-sub">{% block subheading %}{% endblock %}</div>
+  </header>
+  {% block content %}{% endblock %}
+</main>
+
+<div class="toasts">
+  {% for m in messages %}<div class="toast {{ m.tags }}">{{ m }}</div>{% endfor %}
+</div>
+<script>
+  document.querySelectorAll('.toast').forEach(t => setTimeout(() => t.classList.add('hide'), 5000));
+  function renderPlot(id) {
+    const node = document.getElementById(id + '-data');
+    if (!node) return;
+    const fig = JSON.parse(node.textContent);
+    Plotly.newPlot(id, fig.data, fig.layout, {responsive: true, displaylogo: false});
+  }
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

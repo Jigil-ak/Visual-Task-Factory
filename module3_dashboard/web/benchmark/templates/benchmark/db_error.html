@@ -1,0 +1,11 @@
+{% extends "benchmark/base.html" %}
+{% block title %}Database unavailable{% endblock %}
+{% block heading %}Database unavailable{% endblock %}
+{% block content %}
+<div class="empty">
+  <div class="empty-icon">🔌</div>
+  <h3>Couldn't connect to PostgreSQL</h3>
+  <p>Check <code>DATABASE_URL</code> in the project's <code>.env</code> file and that Postgres is running.</p>
+  <pre class="error-box">{{ error }}</pre>
+</div>
+{% endblock %}

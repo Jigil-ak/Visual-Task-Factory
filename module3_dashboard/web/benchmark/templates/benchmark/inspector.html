@@ -1,0 +1,70 @@
+{% extends "benchmark/base.html" %}
+{% block title %}Failure Inspector{% endblock %}
+{% block heading %}Interactive Failure Inspector{% endblock %}
+{% block subheading %}See the chart the models saw, and exactly what each one answered.{% endblock %}
+
+{% block content %}
+<form method="get" class="inspector-bar card">
+  <input type="hidden" name="domain" value="{{ filters.domain }}">
+  <input type="hidden" name="difficulty" value="{{ filters.difficulty }}">
+  <input type="hidden" name="chart_type" value="{{ filters.chart_type }}">
+  <label class="grow">Task
+    <select name="task" onchange="this.form.submit()">
+      {% for o in options %}<option value="{{ o.id }}" {% if o.id == selected %}selected{% endif %}>{{ o.label }}</option>{% empty %}<option>No tasks</option>{% endfor %}
+    </select>
+  </label>
+  <label class="toggle">
+    <input type="checkbox" name="failed" value="1" {% if failed_only %}checked{% endif %} onchange="this.form.submit()">
+    <span class="switch"></span> Show failed tasks only
+  </label>
+</form>
+
+{% if not task %}
+<div class="empty"><div class="empty-icon">🎉</div><h3>{% if failed_only %}No failed tasks under these filters{% else %}No tasks to inspect{% endif %}</h3></div>
+{% else %}
+<section class="grid-2">
+  <div class="card">
+    <div class="card-title">Chart image</div>
+    <img class="chart-img" src="{% url 'benchmark:task_image' task.task_id %}" alt="Chart for task {{ task.task_id }}"
+         onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'banner warn',textContent:'Image not found: {{ task.image_path|escapejs }}'}))">
+  </div>
+  <div class="card">
+    <div class="card-title">Task #{{ task.task_id }}</div>
+    <div class="chips">
+      <span class="chip">{{ task.domain }}</span>
+      <span class="pill {{ task.difficulty }}">{{ task.difficulty }}</span>
+      <span class="chip">{{ task.chart_type }}</span>
+      <span class="chip">verifier: {{ task.verifier_type }}</span>
+      {% if task.verifier_type == 'numeric' %}<span class="chip">tolerance: {{ task.tolerance }}</span>{% endif %}
+    </div>
+    <div class="field-label">Question</div>
+    <p class="question">{{ task.question }}</p>
+    <div class="field-label">Ground truth</div>
+    <div class="ground-truth">{{ task.ground_truth }}</div>
+    <details class="meta">
+      <summary>metadata_json</summary>
+      <pre>{{ task.metadata_pretty }}</pre>
+    </details>
+  </div>
+</section>
+
+<div class="card">
+  <div class="card-title">Model responses</div>
+  <table class="table">
+    <thead><tr><th></th><th>Model</th><th>Parsed answer</th><th>Error type</th><th class="num">Latency</th><th>Raw response</th></tr></thead>
+    <tbody>
+    {% for e in task_evals %}
+      <tr>
+        <td>{% if e.correct %}✅{% else %}❌{% endif %}</td>
+        <td class="mono">{{ e.model }}<div class="muted">{{ e.provider }}</div></td>
+        <td class="mono">{{ e.parsed_answer|default:"—" }}</td>
+        <td><span class="err {{ e.error_type }}">{{ e.error_type }}</span></td>
+        <td class="num">{% if e.latency_ms is not None %}{{ e.latency_ms }} ms{% else %}—{% endif %}</td>
+        <td><details><summary>{{ e.raw_response|default:""|truncatechars:60 }}</summary><pre>{{ e.raw_response|default:"" }}</pre></details></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "benchmark/base.html" %}
+{% block title %}Overview{% endblock %}
+{% block heading %}Model Benchmark Overview{% endblock %}
+{% block subheading %}{{ kpi.evaluations }} evaluations across {{ kpi.total_tasks }} chart tasks{% endblock %}
+
+{% block content %}
+<section class="kpis">
+  <div class="kpi"><div class="kpi-label">Total Visual Tasks</div><div class="kpi-value">{{ kpi.total_tasks }}</div></div>
+  <div class="kpi"><div class="kpi-label">Models Benchmarked</div><div class="kpi-value">{{ kpi.models }}</div></div>
+  <div class="kpi accent"><div class="kpi-label">Top Performing Model</div><div class="kpi-value small">{{ kpi.top_model }}</div><div class="kpi-delta">{{ kpi.top_acc }}% accuracy</div></div>
+  <div class="kpi"><div class="kpi-label">Avg Inference Latency</div><div class="kpi-value">{% if kpi.avg_latency is not None %}{{ kpi.avg_latency }}<span class="unit"> ms</span>{% else %}—{% endif %}</div></div>
+</section>
+
+{% if kpi.unverified %}
+<div class="banner warn">{{ kpi.unverified }} evaluation{{ kpi.unverified|pluralize }} not verified yet — click <b>⚡ Run Verifier Now</b>.</div>
+{% endif %}
+
+{% if not charts %}
+<div class="empty">
+  <div class="empty-icon">📭</div>
+  <h3>No evaluations match these filters</h3>
+  <p>Run Module 2 (<code>python module2_router/run_evaluations.py</code>), then the verifier.</p>
+</div>
+{% else %}
+<section class="grid-2">
+  <div class="card"><div class="card-title">Model Accuracy Leaderboard</div><div id="leaderboard" class="plot"></div></div>
+  <div class="card"><div class="card-title">Accuracy by Difficulty</div><div id="difficulty" class="plot"></div></div>
+</section>
+<section class="grid-3-2">
+  <div class="card"><div class="card-title">Error Taxonomy per Model</div><div id="errors" class="plot"></div></div>
+  <div class="card"><div class="card-title">Latency Distribution</div><div id="latency" class="plot"></div></div>
+</section>
+<section class="grid-2">
+  <div class="card"><div class="card-title">Accuracy by Domain</div><div id="domain_heatmap" class="plot"></div></div>
+  <div class="card">
+    <div class="card-title">Leaderboard</div>
+    <table class="table">
+      <thead><tr><th>#</th><th>Model</th><th>Provider</th><th class="num">Score</th><th>Accuracy</th><th class="num">Median latency</th></tr></thead>
+      <tbody>
+      {% for r in leaderboard %}
+        <tr>
+          <td><span class="rank r{{ r.rank }}">{{ r.rank }}</span></td>
+          <td class="mono">{{ r.model }}</td>
+          <td><span class="chip">{{ r.provider }}</span></td>
+          <td class="num">{{ r.correct }}/{{ r.total }}</td>
+          <td><div class="bar"><div style="width: {{ r.accuracy }}%"></div></div><span class="bar-label">{{ r.accuracy }}%</span></td>
+          <td class="num">{% if r.latency is not None %}{{ r.latency }} ms{% else %}—{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{ charts.leaderboard|json_script:"leaderboard-data" }}
+{{ charts.difficulty|json_script:"difficulty-data" }}
+{{ charts.errors|json_script:"errors-data" }}
+{{ charts.latency|json_script:"latency-data" }}
+{{ charts.domain_heatmap|json_script:"domain_heatmap-data" }}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>['leaderboard','difficulty','errors','latency','domain_heatmap'].forEach(renderPlot);</script>
+{% endblock %}
