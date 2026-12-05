@@ -18,7 +18,13 @@ ERROR_COLORS = {
     "none": "#22c55e", "wrong_answer": "#ef4444", "parse_failure": "#f97316",
     "type_mismatch": "#a855f7", "api_error": "#64748b", "unverified": "#cbd5e1",
 }
-DIFF_COLORS = {"easy": "#22c55e", "medium": "#eab308", "hard": "#ef4444"}
+DIFF_COLORS = {"easy": "#22c55e", "medium": "#f59e0b", "hard": "#ef4444"}
+MODEL_PALETTE = ["#7c3aed", "#2563eb", "#22d3ee", "#c4b5fd", "#f472b6", "#f59e0b", "#10b981", "#64748b"]
+
+
+def model_colors(models: list[str]) -> dict[str, str]:
+    """Stable colour per model, by rank order."""
+    return {m: MODEL_PALETTE[i % len(MODEL_PALETTE)] for i, m in enumerate(models)}
 
 _TASKS_SQL = """
     SELECT task_id, domain, chart_type, difficulty, image_path, question,
@@ -81,24 +87,36 @@ def chart_types(tasks: pd.DataFrame) -> list[str]:
     return sorted(tasks["chart_type"].dropna().unique()) if not tasks.empty else []
 
 
+def verified_only(evals: pd.DataFrame) -> pd.DataFrame:
+    """Rows the verifier has scored (unverified rows don't count for accuracy)."""
+    return evals[evals["error_type"] != "unverified"] if not evals.empty else evals
+
+
 def model_accuracy(evals: pd.DataFrame) -> pd.Series:
-    """Accuracy % per model, best first."""
-    return (evals.groupby("model_name")["correct"].mean() * 100).sort_values(ascending=False)
+    """Accuracy % per model over verified answers, best first (NaN = nothing verified yet)."""
+    acc = verified_only(evals).groupby("model_name")["correct"].mean() * 100
+    acc = acc.reindex(sorted(evals["model_name"].unique()))
+    return acc.sort_values(ascending=False, na_position="last", kind="stable")
 
 
 def kpis(tasks: pd.DataFrame, evals: pd.DataFrame) -> dict[str, Any]:
     out = {"total_tasks": len(tasks), "models": 0, "top_model": "—",
-           "top_acc": 0.0, "avg_latency": None, "unverified": 0, "evaluations": len(evals)}
+           "top_acc": 0.0, "avg_latency": None, "unverified": 0, "evaluations": len(evals),
+           "verified": 0, "correct": 0, "overall_acc": 0.0}
     if evals.empty:
         return out
     acc = model_accuracy(evals)
     lat = evals.loc[evals["error_type"] != "api_error", "latency_ms"].mean()
     out.update(
         models=int(evals["model_name"].nunique()),
-        top_model=str(acc.index[0]),
-        top_acc=round(float(acc.iloc[0]), 1),
+        top_model=str(acc.index[0]) if acc.notna().any() else "—",
+        top_acc=round(float(acc.iloc[0]), 1) if acc.notna().any() else 0.0,
         avg_latency=None if pd.isna(lat) else int(round(lat)),
         unverified=int((evals["error_type"] == "unverified").sum()),
+        verified=int((evals["error_type"] != "unverified").sum()),
+        correct=int(evals["correct"].sum()),
+        overall_acc=round(float(verified_only(evals)["correct"].mean() * 100), 1)
+        if (evals["error_type"] != "unverified").any() else 0.0,
     )
     return out
 
@@ -112,15 +130,23 @@ def leaderboard_rows(evals: pd.DataFrame) -> list[dict[str, Any]]:
         "provider": g["provider"].first(),
         "total": g.size(),
         "correct": g["correct"].sum(),
-        "accuracy": g["correct"].mean() * 100,
+        "verified": g["error_type"].apply(lambda e: int((e != "unverified").sum())),
+        "api_errors": g["error_type"].apply(lambda e: int((e == "api_error").sum())),
+        "accuracy": model_accuracy(evals),
         "latency": g["latency_ms"].median(),
-    }).sort_values(["accuracy", "latency"], ascending=[False, True])
+    }).sort_values(["accuracy", "latency"], ascending=[False, True], na_position="last")
+    colors = model_colors(list(model_accuracy(evals).index))
     rows = []
     for rank, (model, r) in enumerate(df.iterrows(), start=1):
+        verified, total = int(r["verified"]), int(r["total"])
+        acc = None if pd.isna(r["accuracy"]) else round(float(r["accuracy"]), 1)
         rows.append({
-            "rank": rank, "model": model, "provider": r["provider"],
-            "correct": int(r["correct"]), "total": int(r["total"]),
-            "accuracy": round(float(r["accuracy"]), 1),
+            "rank": rank, "model": model, "provider": r["provider"], "color": colors[model],
+            "correct": int(r["correct"]), "total": total, "verified": verified,
+            "api_errors": int(r["api_errors"]),
+            "status": "Completed" if verified == total else "Pending",
+            "tier": "none" if acc is None else "high" if acc >= 90 else "mid" if acc >= 75 else "low",
+            "accuracy": acc,
             "latency": None if pd.isna(r["latency"]) else int(r["latency"]),
         })
     return rows
@@ -130,8 +156,8 @@ def leaderboard_rows(evals: pd.DataFrame) -> list[dict[str, Any]]:
 # Charts (returned as Plotly JSON dicts, rendered client-side)
 # --------------------------------------------------------------------------- #
 _LAYOUT = dict(
-    template="plotly_white", height=380, margin=dict(l=10, r=10, t=10, b=10),
-    font=dict(family="Inter, system-ui, sans-serif", size=12, color="#334155"),
+    template="plotly_white", height=340, margin=dict(l=10, r=10, t=24, b=10),
+    font=dict(family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif", size=12, color="#475569"),
     paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
     legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title_text=""),
 )
@@ -148,14 +174,19 @@ def build_charts(evals: pd.DataFrame) -> dict[str, dict]:
     acc = model_accuracy(evals)
     models = list(acc.index)
 
-    lb = pd.DataFrame({"model": acc.index, "accuracy": acc.values}).iloc[::-1]
-    fig_lb = px.bar(lb, x="accuracy", y="model", orientation="h",
+    colors = model_colors(models)
+    lb = pd.DataFrame({"model": acc.index, "accuracy": acc.values}).dropna()
+    fig_lb = px.bar(lb, x="model", y="accuracy", color="model", color_discrete_map=colors,
                     text=lb["accuracy"].map(lambda v: f"{v:.1f}%"),
-                    labels={"accuracy": "Accuracy (%)", "model": ""})
-    fig_lb.update_traces(marker_color="#6366f1", textposition="outside", cliponaxis=False)
-    fig_lb.update_xaxes(range=[0, 110])
+                    labels={"accuracy": "", "model": ""})
+    fig_lb.update_traces(textposition="outside", cliponaxis=False, width=0.7,
+                         textfont=dict(size=13, color="#0f172a"))
+    floor = max(0.0, float(acc.min()) - 20) if acc.notna().any() else 0.0
+    fig_lb.update_yaxes(range=[floor - floor % 5, 104], ticksuffix="%", gridcolor="#eef0f6")
+    fig_lb.update_layout(showlegend=False)
 
-    bd = (evals.groupby(["model_name", "difficulty"])["correct"].mean() * 100).reset_index()
+    ver = verified_only(evals)
+    bd = (ver.groupby(["model_name", "difficulty"])["correct"].mean() * 100).reset_index()
     bd.columns = ["model", "difficulty", "accuracy"]
     fig_diff = px.bar(bd, x="model", y="accuracy", color="difficulty", barmode="group",
                       category_orders={"difficulty": DIFF_ORDER, "model": models},
@@ -173,12 +204,14 @@ def build_charts(evals: pd.DataFrame) -> dict[str, dict]:
     lat = evals[evals["error_type"] != "api_error"].dropna(subset=["latency_ms"])
     fig_lat = px.box(lat, x="model_name", y="latency_ms", color="model_name",
                      category_orders={"model_name": models}, points="all",
+                     color_discrete_map=colors,
                      labels={"latency_ms": "Latency (ms)", "model_name": ""})
     fig_lat.update_layout(showlegend=False)
 
-    dom = (evals.groupby(["model_name", "domain"])["correct"].mean() * 100).reset_index()
-    heat = dom.pivot(index="model_name", columns="domain", values="correct").reindex(models)
-    fig_heat = px.imshow(heat, text_auto=".0f", color_continuous_scale="RdYlGn",
+    dom = (ver.groupby(["model_name", "domain"])["correct"].mean() * 100).reset_index()
+    heat = dom.pivot(index="model_name", columns="domain", values="correct").reindex(
+        [m for m in models if m in set(dom["model_name"])])
+    fig_heat = px.imshow(heat, text_auto=".0f", color_continuous_scale=["#fee2e2", "#ede9fe", "#7c3aed"],
                          zmin=0, zmax=100, aspect="auto",
                          labels={"x": "", "y": "", "color": "Acc %"})
 
@@ -209,14 +242,15 @@ def comparison_matrix(evals: pd.DataFrame) -> tuple[list[str], list[dict], list[
             if hit is None:
                 cells.append({"state": "missing", "title": "not evaluated"})
             else:
-                cells.append({"state": "pass" if hit[0] else "fail", "title": hit[1]})
+                state = "pending" if hit[1] == "unverified" else "pass" if hit[0] else "fail"
+                cells.append({"state": state, "title": hit[1]})
         passed = sum(c["state"] == "pass" for c in cells)
         rows.append({"task_id": int(t.task_id), "domain": t.domain, "difficulty": t.difficulty,
                      "chart_type": t.chart_type, "question": t.question, "cells": cells,
-                     "passed": passed, "attempted": sum(c["state"] != "missing" for c in cells)})
+                     "passed": passed, "attempted": sum(c["state"] in ("pass", "fail") for c in cells)})
     summary = []
     for i, _ in enumerate(models):
-        att = sum(r["cells"][i]["state"] != "missing" for r in rows)
+        att = sum(r["cells"][i]["state"] in ("pass", "fail") for r in rows)
         ok = sum(r["cells"][i]["state"] == "pass" for r in rows)
         summary.append(f"{ok}/{att} · {100 * ok / att:.0f}%" if att else "—")
     return models, rows, summary
@@ -251,3 +285,29 @@ def task_evaluations(evals: pd.DataFrame, task_id: int) -> list[dict]:
             "raw_response": r.raw_response,
         })
     return out
+
+
+def task_preview(tasks: pd.DataFrame, evals: pd.DataFrame) -> Optional[dict]:
+    """Pick a sample task to showcase: the hardest-failing one, else the first."""
+    if tasks.empty:
+        return None
+    task_id = int(tasks["task_id"].iloc[0])
+    if not evals.empty:
+        rate = evals.groupby("task_id")["correct"].mean().sort_values(kind="stable")
+        task_id = int(rate.index[0])
+    detail = task_detail(tasks, task_id)
+    if detail is None:
+        return None
+    sub = evals[evals["task_id"] == task_id] if not evals.empty else evals
+    detail["models_correct"] = int(sub["correct"].sum()) if not sub.empty else 0
+    detail["models_total"] = len(sub)
+    return detail
+
+
+def search_tasks(rows: list[dict], query: str) -> list[dict]:
+    """Filter matrix rows by task id, question, domain, chart type or difficulty."""
+    q = query.strip().lower().lstrip("#")
+    if not q:
+        return rows
+    return [r for r in rows if q == str(r["task_id"]) or any(
+        q in str(r[k]).lower() for k in ("question", "domain", "chart_type", "difficulty"))]

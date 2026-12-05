@@ -47,6 +47,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         kpi=data.kpis(tasks, evals),
         charts=data.build_charts(evals),
         leaderboard=data.leaderboard_rows(evals),
+        preview=data.task_preview(tasks, evals),
     )
     return render(request, "benchmark/dashboard.html", ctx)
 
@@ -57,7 +58,10 @@ def matrix(request: HttpRequest) -> HttpResponse:
     except Exception as exc:  # noqa: BLE001
         return _db_error(request, exc)
     models, rows, summary = data.comparison_matrix(evals)
-    ctx.update(page="matrix", models=models, rows=rows, summary=summary)
+    query = request.GET.get("q", "").strip()
+    shown = data.search_tasks(rows, query)
+    ctx.update(page="matrix", models=models, rows=shown, summary=summary,
+               query=query, total_rows=len(rows))
     return render(request, "benchmark/matrix.html", ctx)
 
 

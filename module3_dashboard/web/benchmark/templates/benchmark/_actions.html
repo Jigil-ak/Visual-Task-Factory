@@ -1,0 +1,14 @@
+{% if filters %}
+<div class="actions">
+  <form method="post" action="{% url 'benchmark:verify' %}" onsubmit="this.querySelector('button').classList.add('loading')">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <button type="submit" class="btn btn-primary">
+      <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Run Verifier
+    </button>
+  </form>
+  <a class="btn btn-outline" href="{% url 'benchmark:inspector' %}?failed=1{% if qs %}&{{ qs }}{% endif %}">
+    <svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>Inspect Failures
+  </a>
+</div>
+{% endif %}

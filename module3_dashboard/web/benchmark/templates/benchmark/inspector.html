@@ -55,7 +55,7 @@
     <tbody>
     {% for e in task_evals %}
       <tr>
-        <td>{% if e.correct %}✅{% else %}❌{% endif %}</td>
+        <td>{% if e.error_type == "unverified" %}⏳{% elif e.correct %}✅{% else %}❌{% endif %}</td>
         <td class="mono">{{ e.model }}<div class="muted">{{ e.provider }}</div></td>
         <td class="mono">{{ e.parsed_answer|default:"—" }}</td>
         <td><span class="err {{ e.error_type }}">{{ e.error_type }}</span></td>
