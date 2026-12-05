@@ -7,6 +7,7 @@
   <div class="empty-icon">🔌</div>
   <h3>Couldn't connect to PostgreSQL</h3>
   <p>Check <code>DATABASE_URL</code> in the project's <code>.env</code> file and that Postgres is running.</p>
-  <pre class="error-box">{{ error }}</pre>
+  <p>{{ error }}</p>
+  {% if detail %}<details><summary>Technical details</summary><pre class="error-box">{{ detail }}</pre></details>{% endif %}
 </div>
 {% endblock %}

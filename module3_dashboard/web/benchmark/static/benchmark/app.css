@@ -235,3 +235,31 @@ details pre { background: #14112f; color: #e4e1ff; padding: 14px; border-radius:
 }
 .acc.none { background: #f1f5f9; color: #64748b; }
 .matrix .cell.pending { background: #fffbeb; }
+
+/* ---------- Result states (from main) ---------- */
+.task-link { color: var(--brand-2); font-weight: 700; text-decoration: none; }
+.task-link:hover { text-decoration: underline; }
+.task-link:focus-visible, .nav a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visible, .btn:focus-visible { outline: 3px solid #c4b5fd; outline-offset: 2px; }
+.matrix { min-width: 1180px; }
+.matrix .model-col span { display: block; max-width: 148px; white-space: normal; overflow-wrap: anywhere; margin: 0 auto; }
+.matrix .cell.correct { background: #f0fdf4; color: #166534; font-weight: 700; }
+.matrix .cell.wrong { background: #fef2f2; color: #991b1b; font-weight: 700; }
+.matrix .cell.api_error { background: #fff7ed; color: #9a3412; font-weight: 700; }
+.matrix .cell.unverified { background: #f8fafc; color: #475569; font-weight: 700; }
+.matrix .cell.total { font-size: 11.5px; min-width: 150px; }
+.matrix .cell.total small, .row-summary small { display: block; margin-top: 3px; color: var(--ink-2); font-size: 10.5px; font-weight: 500; white-space: nowrap; }
+.row-summary { min-width: 115px; }
+.matrix-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; color: var(--ink-2); font-size: 12.5px; font-weight: 500; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.state-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-size: 13px; }
+.state-mark.correct, .state-badge.correct { color: #166534; background: #dcfce7; }
+.state-mark.wrong, .state-badge.wrong { color: #991b1b; background: #fee2e2; }
+.state-mark.api_error, .state-badge.api_error { color: #9a3412; background: #ffedd5; }
+.state-mark.unverified, .state-badge.unverified { color: #475569; background: #e2e8f0; }
+.state-mark.missing { color: #64748b; background: #f1f5f9; }
+.state-badge { display: inline-block; padding: 4px 9px; border-radius: 8px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.empty-inline { padding: 18px 4px 4px; color: var(--ink-2); font-size: 13px; }
+.card-title .muted { font-weight: 500; margin-left: 6px; }
+.toggle { position: relative; }
+.toggle input { display: block; position: absolute; width: 1px; height: 1px; opacity: 0; }
+.toggle:focus-within .switch { outline: 3px solid #c4b5fd; outline-offset: 2px; }

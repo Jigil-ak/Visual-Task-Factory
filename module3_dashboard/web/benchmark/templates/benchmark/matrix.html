@@ -1,15 +1,22 @@
 {% extends "benchmark/base.html" %}
 {% block title %}Comparison Matrix{% endblock %}
 {% block heading %}Evaluations{% endblock %}
-{% block subheading %}Live comparison matrix: every task × every model. Click a row to inspect it.{% endblock %}
+{% block subheading %}Every filtered task × every model. Parse failures count as incorrect; API errors and missing runs stay distinct.{% endblock %}
 
 {% block content %}
 {% if query %}
 <div class="banner info">Showing {{ rows|length }} of {{ total_rows }} tasks matching “<b>{{ query }}</b>” · <a href="?{{ qs }}">Clear search</a></div>
 {% endif %}
-{% if not rows %}
-<div class="empty"><div class="empty-icon">📭</div><h3>{% if query %}No tasks match your search{% else %}No evaluations match these filters{% endif %}</h3></div>
+{% if not models %}
+<div class="empty"><div class="empty-icon">▦</div><h3>No evaluations match these filters</h3><p>Run Module 2 to populate the comparison matrix.</p></div>
 {% else %}
+<div class="matrix-legend" aria-label="Matrix status legend">
+  <span class="legend-item"><b class="state-mark correct">✓</b> Correct</span>
+  <span class="legend-item"><b class="state-mark wrong">×</b> Incorrect</span>
+  <span class="legend-item"><b class="state-mark api_error">!</b> API error</span>
+  <span class="legend-item"><b class="state-mark unverified">?</b> Unverified</span>
+  <span class="legend-item"><b class="state-mark missing">—</b> Not evaluated</span>
+</div>
 <div class="card flush">
   <div class="table-wrap">
     <table class="table matrix">
@@ -17,27 +24,28 @@
         <tr>
           <th>ID</th><th>Domain</th><th>Difficulty</th><th class="q">Question</th>
           {% for m in models %}<th class="model-col"><span>{{ m }}</span></th>{% endfor %}
-          <th class="num">Passed</th>
+          <th class="num">Correct / scored</th>
         </tr>
       </thead>
       <tbody>
+      {% if not rows %}<tr><td colspan="99" class="empty-inline">No tasks match your search.</td></tr>{% endif %}
       {% for r in rows %}
-        <tr class="clickable" onclick="location.href='{% url 'benchmark:inspector' %}?task={{ r.task_id }}{% if qs %}&{{ qs }}{% endif %}'">
-          <td class="mono">#{{ r.task_id }}</td>
+        <tr>
+          <td class="mono"><a class="task-link" href="{% url 'benchmark:inspector' %}?task={{ r.task_id }}{% if qs %}&{{ qs }}{% endif %}">#{{ r.task_id }}</a></td>
           <td><span class="chip">{{ r.domain }}</span></td>
           <td><span class="pill {{ r.difficulty }}">{{ r.difficulty }}</span></td>
           <td class="q" title="{{ r.question }}">{{ r.question|truncatechars:90 }}</td>
           {% for c in r.cells %}
-            <td class="cell {{ c.state }}" title="{{ c.title }}">{% if c.state == "pass" %}✅{% elif c.state == "fail" %}❌{% elif c.state == "pending" %}⏳{% else %}—{% endif %}</td>
+            <td class="cell {{ c.state }}" title="{{ c.title }}" aria-label="{{ c.label }}"><span aria-hidden="true">{{ c.mark }}</span></td>
           {% endfor %}
-          <td class="num"><b>{{ r.passed }}</b>/{{ r.attempted }}</td>
+          <td class="num row-summary"><b>{{ r.correct }}/{{ r.verified }}</b><small>scored correct</small>{% if r.api_errors %}<small>{{ r.api_errors }} API error{{ r.api_errors|pluralize }}</small>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
       <tfoot>
         <tr>
-          <td colspan="4"><b>Total score · accuracy</b></td>
-          {% for s in summary %}<td class="cell total">{{ s }}</td>{% endfor %}
+          <td colspan="4"><b>Answer accuracy · attempted task coverage</b></td>
+          {% for s in summary %}<td class="cell total"><b>{% if s.accuracy is not None %}{{ s.correct }}/{{ s.verified }} · {{ s.accuracy }}%{% else %}No verified answers{% endif %}</b><small>{{ s.coverage }}/{{ s.tasks }} tasks{% if s.api_errors %} · {{ s.api_errors }} API errors{% endif %}</small></td>{% endfor %}
           <td></td>
         </tr>
       </tfoot>

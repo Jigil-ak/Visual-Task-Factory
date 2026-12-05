@@ -83,7 +83,7 @@
 </div>
 
 <div class="toasts">
-  {% for m in messages %}<div class="toast {{ m.tags }}">{{ m }}</div>{% endfor %}
+  {% for m in messages %}<div class="toast {{ m.tags }}" role="{% if m.tags == 'error' %}alert{% else %}status{% endif %}" aria-live="{% if m.tags == 'error' %}assertive{% else %}polite{% endif %}">{{ m }}</div>{% endfor %}
 </div>
 <script>
   document.querySelectorAll('.toast').forEach(t => setTimeout(() => t.classList.add('hide'), 5000));

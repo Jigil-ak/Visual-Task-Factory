@@ -1,27 +1,39 @@
-# Module 3 — Verifier & Django Dashboard
+# Module 3 — Verifier and Django Dashboard
 
 ## Verifier
-`verifier.py` parses each model's raw JSON answer and checks it against the ground truth.
-The check depends on the task: `exact`, `boolean` or `numeric` (numeric allows a tolerance).
-It writes `parsed_answer`, `is_correct` and `error_type` back to `model_evaluations`.
 
-    python module3_dashboard/verifier.py
+`verifier.py` parses each model's raw JSON answer and checks it against the task's ground truth. The check depends on the task type: `exact`, `boolean`, or `numeric` (with a configurable tolerance). It writes `parsed_answer`, `is_correct`, and `error_type` to `model_evaluations`.
 
-## Dashboard (Django)
-Run from the project root. The dashboard reads `DATABASE_URL` from `.env`.
-Django keeps no database of its own, so there are no migrations to run.
+Run it from the project root:
 
-    pip install -r requirements.txt
-    python module3_dashboard/web/manage.py runserver
+```powershell
+python module3_dashboard/verifier.py
+```
 
-Open http://127.0.0.1:8000/
+## Local dashboard
+
+The Django dashboard reads `DATABASE_URL` from `.env` and queries the shared benchmark database. It does not have a separate Django database or migrations.
+
+```powershell
+pip install -r requirements.txt
+python module3_dashboard/web/manage.py runserver
+```
+
+Open <http://127.0.0.1:8000/>.
 
 | Page | What it shows |
 |---|---|
-| `/` Overview | Headline numbers, accuracy leaderboard, accuracy by difficulty, error types, latency, accuracy by domain |
-| `/matrix/` | ✅/❌ for every task × model, with a total-score row |
-| `/inspector/` | Chart image, question, ground truth, metadata and every model's answer for one task |
+| `/` Overview | Task/model counts, verified answer accuracy, provider success, latency, outcome charts, and a per-model scorecard |
+| `/matrix/` | Every filtered task against each model, with distinct correct, incorrect, API error, unverified, and not-evaluated states |
+| `/inspector/` | Task chart, question, ground truth, metadata, and each model's answer and result state |
 
-Filters (domain / difficulty / chart type) and the **⚡ Run Verifier Now** button are in the sidebar.
+The sidebar filters by domain, difficulty, and chart type. **Run Verifier Now** scores all non-API-error responses in the database, regardless of the current page filters.
 
-For a deployment, set `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0` and `DJANGO_ALLOWED_HOSTS`.
+### Score definitions
+
+- **Answer accuracy** = correct verifier-scored responses divided by verifier-scored responses. Wrong answers, parse failures, and type mismatches count as incorrect.
+- **Provider success** = requests without an API error divided by all evaluation records. This does not measure answer correctness.
+- **Task coverage** = distinct tasks attempted by a model divided by the filtered task count.
+- API errors and responses that still need verification are shown separately and are excluded from answer accuracy. Successful-call latency excludes API errors.
+
+For deployment, set `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, and `DJANGO_ALLOWED_HOSTS` in the environment.

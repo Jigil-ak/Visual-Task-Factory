@@ -20,13 +20,14 @@
   <div class="kpi blue">
     <div class="kpi-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></div>
     <div><div class="kpi-label">Verified Answers</div>
-      <div class="kpi-value">{{ kpi.verified }}<span class="kpi-of">/ {{ kpi.evaluations }}</span></div></div>
+      <div class="kpi-value">{{ kpi.verified }}<span class="kpi-of">/ {{ kpi.evaluations }}</span></div>
+      {% if kpi.api_errors %}<div class="kpi-badge neutral">{{ kpi.api_errors }} API error{{ kpi.api_errors|pluralize }}</div>{% endif %}</div>
   </div>
   <div class="kpi green">
     <div class="kpi-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></div>
     <div><div class="kpi-label">Avg. Model Accuracy</div>
-      <div class="kpi-value">{{ kpi.overall_acc }}%</div>
-      {% if kpi.models %}<div class="kpi-badge">Top: {{ kpi.top_model }} · {{ kpi.top_acc }}%</div>{% endif %}</div>
+      <div class="kpi-value">{% if kpi.overall_acc is not None %}{{ kpi.overall_acc }}%{% else %}—{% endif %}</div>
+      {% if kpi.top_acc is not None %}<div class="kpi-badge">Top: {{ kpi.top_model }} · {{ kpi.top_acc }}%</div>{% endif %}</div>
   </div>
   <div class="kpi orange">
     <div class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg></div>
@@ -37,7 +38,7 @@
 </section>
 
 {% if kpi.unverified %}
-<div class="banner warn">{{ kpi.unverified }} evaluation{{ kpi.unverified|pluralize }} not verified yet — click <b>Run Verifier</b>.</div>
+<div class="banner warn">{{ kpi.unverified }} response{{ kpi.unverified|pluralize }} still need verification — click <b>Run Verifier</b>.</div>
 {% endif %}
 
 <section class="grid-preview">
@@ -71,9 +72,9 @@
   <div class="card">
     <div class="card-head">
       <div class="card-icon"><svg viewBox="0 0 24 24"><path d="M6 20V11M12 20V5M18 20v-6"/></svg></div>
-      <div><div class="card-title">Model Performance</div><div class="card-sub">Accuracy on the current evaluation</div></div>
+      <div><div class="card-title">Model Performance</div><div class="card-sub">Correct ÷ verifier-scored answers (API errors and pending excluded)</div></div>
     </div>
-    {% if charts %}<div id="leaderboard" class="plot"></div>{% else %}<div class="empty small"><p>No model results yet.</p></div>{% endif %}
+    {% if charts.leaderboard %}<div id="leaderboard" class="plot"></div>{% else %}<div class="empty small"><p>{% if kpi.evaluations %}No verified answers yet — click <b>Run Verifier</b>.{% else %}No model results yet.{% endif %}</p></div>{% endif %}
   </div>
 </section>
 
@@ -88,17 +89,18 @@
   {% if leaderboard %}
   <div class="table-wrap plain">
   <table class="table results">
-    <thead><tr><th>#</th><th>Model</th><th>Provider</th><th class="num">Tasks</th><th class="num">Verified</th><th class="num">Correct</th><th class="c">Accuracy</th><th class="num">API errors</th><th class="num">Median latency</th><th>Status</th></tr></thead>
+    <thead><tr><th>#</th><th>Model</th><th>Provider</th><th class="num">Tasks</th><th class="num">Verified</th><th class="num">Correct</th><th class="c">Accuracy</th><th class="num">Coverage</th><th class="num">API errors</th><th class="num">Median latency</th><th>Status</th></tr></thead>
     <tbody>
     {% for r in leaderboard %}
       <tr>
         <td class="muted-num">{{ r.rank }}</td>
         <td class="model"><span class="dot" style="background: {{ r.color }}"></span>{{ r.model }}</td>
         <td><span class="chip">{{ r.provider }}</span></td>
-        <td class="num">{{ r.total }}</td>
+        <td class="num">{{ r.attempts }}</td>
         <td class="num">{{ r.verified }}</td>
         <td class="num">{{ r.correct }}</td>
         <td class="c"><span class="acc {{ r.tier }}">{% if r.accuracy is not None %}{{ r.accuracy }}%{% else %}—{% endif %}</span></td>
+        <td class="num">{{ r.coverage_pct }}%</td>
         <td class="num">{{ r.api_errors }}</td>
         <td class="num">{% if r.latency is not None %}{{ r.latency }} ms{% else %}—{% endif %}</td>
         <td><span class="status {{ r.status|lower }}">{{ r.status }}</span></td>
@@ -114,12 +116,12 @@
 
 {% if charts %}
 <section class="grid-2">
-  <div class="card"><div class="card-head"><div><div class="card-title">Accuracy by Difficulty</div><div class="card-sub">Where models drop off</div></div></div><div id="difficulty" class="plot"></div></div>
-  <div class="card"><div class="card-head"><div><div class="card-title">Error Taxonomy</div><div class="card-sub">Why answers failed, per model</div></div></div><div id="errors" class="plot"></div></div>
+  {% if charts.difficulty %}<div class="card"><div class="card-head"><div><div class="card-title">Accuracy by Difficulty</div><div class="card-sub">Verifier-scored answers only · where models drop off</div></div></div><div id="difficulty" class="plot"></div></div>{% endif %}
+  {% if charts.errors %}<div class="card"><div class="card-head"><div><div class="card-title">Evaluation Outcomes</div><div class="card-sub">Correct, incorrect, API error and unverified records per model</div></div></div><div id="errors" class="plot"></div></div>{% endif %}
 </section>
 <section class="grid-2">
-  <div class="card"><div class="card-head"><div><div class="card-title">Latency Distribution</div><div class="card-sub">API round-trip time per answer</div></div></div><div id="latency" class="plot"></div></div>
-  <div class="card"><div class="card-head"><div><div class="card-title">Accuracy by Domain</div><div class="card-sub">Sales · inventory · support</div></div></div><div id="domain_heatmap" class="plot"></div></div>
+  {% if charts.latency %}<div class="card"><div class="card-head"><div><div class="card-title">Latency Distribution</div><div class="card-sub">Successful provider calls only</div></div></div><div id="latency" class="plot"></div></div>{% endif %}
+  {% if charts.domain_heatmap %}<div class="card"><div class="card-head"><div><div class="card-title">Accuracy by Domain</div><div class="card-sub">Sales · inventory · support</div></div></div><div id="domain_heatmap" class="plot"></div></div>{% endif %}
 </section>
 {{ charts.leaderboard|json_script:"leaderboard-data" }}
 {{ charts.difficulty|json_script:"difficulty-data" }}

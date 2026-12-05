@@ -1,7 +1,7 @@
 {% extends "benchmark/base.html" %}
 {% block title %}Failure Inspector{% endblock %}
-{% block heading %}Interactive Failure Inspector{% endblock %}
-{% block subheading %}See the chart the models saw, and exactly what each one answered.{% endblock %}
+{% block heading %}Task Inspector{% endblock %}
+{% block subheading %}Review the chart, ground truth, and each model's verified result or provider status.{% endblock %}
 
 {% block content %}
 <form method="get" class="inspector-bar card">
@@ -15,7 +15,7 @@
   </label>
   <label class="toggle">
     <input type="checkbox" name="failed" value="1" {% if failed_only %}checked{% endif %} onchange="this.form.submit()">
-    <span class="switch"></span> Show failed tasks only
+    <span class="switch" aria-hidden="true"></span> Show tasks with errors or unverified answers
   </label>
 </form>
 
@@ -49,22 +49,24 @@
 </section>
 
 <div class="card">
-  <div class="card-title">Model responses</div>
+  <div class="card-title">Model responses <span class="muted">{{ task_evals|length }} result{{ task_evals|length|pluralize }}</span></div>
+  {% if not task_evals %}<div class="empty-inline">No model has evaluated this task yet.</div>{% else %}
   <table class="table">
-    <thead><tr><th></th><th>Model</th><th>Parsed answer</th><th>Error type</th><th class="num">Latency</th><th>Raw response</th></tr></thead>
+    <thead><tr><th>Result state</th><th>Model</th><th>Parsed answer</th><th>Verifier detail</th><th class="num">Latency</th><th>Raw response</th></tr></thead>
     <tbody>
     {% for e in task_evals %}
       <tr>
-        <td>{% if e.error_type == "unverified" %}⏳{% elif e.correct %}✅{% else %}❌{% endif %}</td>
+        <td><span class="state-badge {{ e.state }}">{% if e.state == 'correct' %}✓ Correct{% elif e.state == 'wrong' %}× Incorrect{% elif e.state == 'api_error' %}! API error{% else %}? Unverified{% endif %}</span></td>
         <td class="mono">{{ e.model }}<div class="muted">{{ e.provider }}</div></td>
         <td class="mono">{{ e.parsed_answer|default:"—" }}</td>
-        <td><span class="err {{ e.error_type }}">{{ e.error_type }}</span></td>
+        <td>{% if e.error_type == 'none' %}<span class="muted">Matched ground truth</span>{% else %}<span class="err {{ e.error_type }}">{{ e.error_type }}</span>{% endif %}</td>
         <td class="num">{% if e.latency_ms is not None %}{{ e.latency_ms }} ms{% else %}—{% endif %}</td>
         <td><details><summary>{{ e.raw_response|default:""|truncatechars:60 }}</summary><pre>{{ e.raw_response|default:"" }}</pre></details></td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
+  {% endif %}
 </div>
 {% endif %}
 {% endblock %}
