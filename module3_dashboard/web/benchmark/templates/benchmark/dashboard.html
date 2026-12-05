@@ -27,7 +27,7 @@
     <div class="kpi-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></div>
     <div><div class="kpi-label">Avg. Model Accuracy</div>
       <div class="kpi-value">{% if kpi.overall_acc is not None %}{{ kpi.overall_acc }}%{% else %}—{% endif %}</div>
-      {% if kpi.top_acc is not None %}<div class="kpi-badge">Top: {{ kpi.top_model }} · {{ kpi.top_acc }}%</div>{% endif %}</div>
+      {% if kpi.top_acc is not None %}<div class="kpi-badge">Coverage leader: {{ kpi.top_model }} · {{ kpi.top_acc }}%</div>{% endif %}</div>
   </div>
   <div class="kpi orange">
     <div class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg></div>
@@ -86,10 +86,11 @@
       <span class="pill-select">{% if filters.domain != 'All' %}{{ filters.domain|title }}{% else %}All domains{% endif %} · {% if filters.difficulty != 'All' %}{{ filters.difficulty|title }}{% else %}All levels{% endif %}{% if filters.chart_type != 'All' %} · {{ filters.chart_type }}{% endif %}</span>
     </div>
   </div>
+  <p class="table-note">Ranking prioritizes task coverage, then fewer API errors, then verified accuracy. Error types are shown separately.</p>
   {% if leaderboard %}
   <div class="table-wrap plain">
   <table class="table results">
-    <thead><tr><th>#</th><th>Model</th><th>Provider</th><th class="num">Tasks</th><th class="num">Verified</th><th class="num">Correct</th><th class="c">Accuracy</th><th class="num">Coverage</th><th class="num">API errors</th><th class="num">Median latency</th><th>Status</th></tr></thead>
+    <thead><tr><th>#</th><th>Model</th><th>Provider</th><th class="num">Tasks</th><th class="num">Verified</th><th class="num">Correct</th><th class="c">Accuracy</th><th class="num">Coverage</th><th class="num">Wrong answers</th><th class="num">Parse failures</th><th class="num">Type mismatches</th><th class="num">API errors</th><th class="num">Median latency</th><th>Status</th></tr></thead>
     <tbody>
     {% for r in leaderboard %}
       <tr>
@@ -101,6 +102,9 @@
         <td class="num">{{ r.correct }}</td>
         <td class="c"><span class="acc {{ r.tier }}">{% if r.accuracy is not None %}{{ r.accuracy }}%{% else %}—{% endif %}</span></td>
         <td class="num">{{ r.coverage_pct }}%</td>
+        <td class="num">{{ r.wrong_answers }}</td>
+        <td class="num">{{ r.parse_failures }}</td>
+        <td class="num">{{ r.type_mismatches }}</td>
         <td class="num">{{ r.api_errors }}</td>
         <td class="num">{% if r.latency is not None %}{{ r.latency }} ms{% else %}—{% endif %}</td>
         <td><span class="status {{ r.status|lower }}">{{ r.status }}</span></td>
@@ -115,22 +119,28 @@
 </section>
 
 {% if charts %}
+{% if charts.difficulty or charts.errors %}
 <section class="grid-2">
   {% if charts.difficulty %}<div class="card"><div class="card-head"><div><div class="card-title">Accuracy by Difficulty</div><div class="card-sub">Verifier-scored answers only · where models drop off</div></div></div><div id="difficulty" class="plot"></div></div>{% endif %}
   {% if charts.errors %}<div class="card"><div class="card-head"><div><div class="card-title">Evaluation Outcomes</div><div class="card-sub">Correct, incorrect, API error and unverified records per model</div></div></div><div id="errors" class="plot"></div></div>{% endif %}
 </section>
+{% endif %}
+{% if charts.latency or charts.domain_heatmap or charts.task_types %}
 <section class="grid-2">
   {% if charts.latency %}<div class="card"><div class="card-head"><div><div class="card-title">Latency Distribution</div><div class="card-sub">Successful provider calls only</div></div></div><div id="latency" class="plot"></div></div>{% endif %}
   {% if charts.domain_heatmap %}<div class="card"><div class="card-head"><div><div class="card-title">Accuracy by Domain</div><div class="card-sub">Sales · inventory · support</div></div></div><div id="domain_heatmap" class="plot"></div></div>{% endif %}
+  {% if charts.task_types %}<div class="card"><div class="card-head"><div><div class="card-title">Tasks by Chart Type</div><div class="card-sub">Task counts in the current filter selection</div></div></div><div id="task_types" class="plot"></div></div>{% endif %}
 </section>
+{% endif %}
 {{ charts.leaderboard|json_script:"leaderboard-data" }}
 {{ charts.difficulty|json_script:"difficulty-data" }}
 {{ charts.errors|json_script:"errors-data" }}
 {{ charts.latency|json_script:"latency-data" }}
 {{ charts.domain_heatmap|json_script:"domain_heatmap-data" }}
+{{ charts.task_types|json_script:"task_types-data" }}
 {% endif %}
 {% endblock %}
 
 {% block scripts %}
-<script>['leaderboard','difficulty','errors','latency','domain_heatmap'].forEach(renderPlot);</script>
+<script>['leaderboard','difficulty','errors','latency','domain_heatmap','task_types'].forEach(renderPlot);</script>
 {% endblock %}

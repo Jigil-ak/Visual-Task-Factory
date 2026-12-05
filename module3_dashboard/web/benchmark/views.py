@@ -49,7 +49,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:
     ctx.update(
         page="dashboard",
         kpi=data.kpis(tasks, evals),
-        charts=data.build_charts(evals),
+        charts=data.build_charts(evals, tasks),
         leaderboard=data.leaderboard_rows(evals, len(tasks)),
         preview=data.task_preview(tasks, evals),
     )
@@ -77,7 +77,7 @@ def inspector(request: HttpRequest) -> HttpResponse:
     failed_only = request.GET.get("failed") == "1"
     ids = sorted(int(task_id) for task_id in tasks["task_id"].unique()) if not tasks.empty else []
     if failed_only:
-        issue_rows = evals[evals["state"].isin(["wrong", "api_error", "unverified"])]
+        issue_rows = evals[evals["state"].isin(["wrong", "parse_failure", "type_mismatch", "api_error", "unverified"])]
         issue_ids = set(int(task_id) for task_id in issue_rows["task_id"].unique())
         ids = [task_id for task_id in ids if task_id in issue_ids]
 

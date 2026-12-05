@@ -15,6 +15,25 @@ python module1_generator/generate_advanced_tasks.py
 
 The additional generator creates 18 chart tasks: three medium and three hard questions for each of sales, inventory, and support. It writes chart PNGs to `dataset/images` and skips task image paths already registered in `visual_tasks`.
 
+## Update an existing checkout
+
+After pulling the latest code, colleagues can bring a database up to the current schema and 36-task dataset with one repeatable command:
+
+```powershell
+python module1_generator/migrate_latest.py
+```
+
+The migration applies the idempotent schema, fills only empty business-data tables, and creates missing task rows/images. It does not truncate existing data, alter evaluation rows, or call model APIs. Set `DATABASE_URL` in the project `.env` first. The migration uses seed `42` to match the shared dataset.
+
+To fill missing evaluations across the configured recommended models, run the separate provider calls and verifier after migration:
+
+```powershell
+python module2_router/run_evaluations.py --recommended --retry-errors
+python module3_dashboard/verifier.py
+```
+
+Evaluation calls use configured provider credentials and may be limited by provider quotas.
+
 ## Evaluate with Module 2
 
 Use the task IDs printed by the generator/database and run selected models against them:

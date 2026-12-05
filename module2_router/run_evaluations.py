@@ -16,10 +16,9 @@ if str(PROJECT_ROOT) not in sys.path:
 from db.db_utils import execute_query  # noqa: E402
 from module2_router.model_clients import RECOMMENDED_FREE_MODELS, VLMRouter  # noqa: E402
 
-# Curated multi-provider free benchmark lineup verified live on chart reasoning tasks.
+# Recommended multi-provider free benchmark lineup.
 DEFAULT_RECOMMENDED_MODELS: list[str] = [
     "gemini-3.1-flash-lite",
-    "gemini-3-flash-preview",
     "@cf/meta/llama-4-scout-17b-16e-instruct",
     "@cf/qwen/qwen3.8-27b",
     "@cf/mistralai/mistral-small-3.1-24b-instruct",

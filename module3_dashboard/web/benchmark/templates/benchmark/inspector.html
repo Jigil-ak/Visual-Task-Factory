@@ -1,5 +1,5 @@
 {% extends "benchmark/base.html" %}
-{% block title %}Failure Inspector{% endblock %}
+{% block title %}Task Inspector{% endblock %}
 {% block heading %}Task Inspector{% endblock %}
 {% block subheading %}Review the chart, ground truth, and each model's verified result or provider status.{% endblock %}
 
@@ -56,12 +56,12 @@
     <tbody>
     {% for e in task_evals %}
       <tr>
-        <td><span class="state-badge {{ e.state }}">{% if e.state == 'correct' %}✓ Correct{% elif e.state == 'wrong' %}× Incorrect{% elif e.state == 'api_error' %}! API error{% else %}? Unverified{% endif %}</span></td>
+        <td><span class="state-badge {{ e.state }}">{% if e.state == 'correct' %}✓ Correct{% elif e.state == 'parse_failure' %}P Parse failure{% elif e.state == 'type_mismatch' %}T Type mismatch{% elif e.state == 'wrong' %}× Wrong answer{% elif e.state == 'api_error' %}! API error{% else %}? Unverified{% endif %}</span></td>
         <td class="mono">{{ e.model }}<div class="muted">{{ e.provider }}</div></td>
         <td class="mono">{{ e.parsed_answer|default:"—" }}</td>
         <td>{% if e.error_type == 'none' %}<span class="muted">Matched ground truth</span>{% else %}<span class="err {{ e.error_type }}">{{ e.error_type }}</span>{% endif %}</td>
         <td class="num">{% if e.latency_ms is not None %}{{ e.latency_ms }} ms{% else %}—{% endif %}</td>
-        <td><details><summary>{{ e.raw_response|default:""|truncatechars:60 }}</summary><pre>{{ e.raw_response|default:"" }}</pre></details></td>
+        <td><details><summary>{{ e.raw_response|default:"Empty response"|truncatechars:60 }}</summary><pre>{% if e.raw_response %}{{ e.raw_response }}{% else %}Provider returned an empty response.{% endif %}</pre></details></td>
       </tr>
     {% endfor %}
     </tbody>

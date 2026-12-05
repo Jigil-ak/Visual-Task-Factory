@@ -6,7 +6,8 @@
   <title>{% block title %}Dashboard{% endblock %} · Visual Task Factory</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'benchmark/app.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'benchmark/app.css' %}?v=3">
+  <link rel="icon" type="image/svg+xml" href="{% static 'benchmark/favicon.svg' %}">
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
 </head>
 <body>
@@ -27,7 +28,7 @@
     <a href="{% url 'benchmark:matrix' %}{% if qs %}?{{ qs }}{% endif %}" class="{% if page == 'matrix' %}active{% endif %}">
       <svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Evaluations</a>
     <a href="{% url 'benchmark:inspector' %}{% if qs %}?{{ qs }}{% endif %}" class="{% if page == 'inspector' %}active{% endif %}">
-      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Failure Inspector</a>
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Task Inspector</a>
   </nav>
 
   {% if filters %}

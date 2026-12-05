@@ -84,7 +84,9 @@ def load_evals() -> pd.DataFrame:
     df["correct"] = df["verified"] & df["is_correct"].fillna(False).astype(bool)
     df["state"] = "unverified"
     df.loc[df["api_error"], "state"] = "api_error"
-    df.loc[df["verified"] & ~df["correct"], "state"] = "wrong"
+    df.loc[df["error_type"].eq("parse_failure"), "state"] = "parse_failure"
+    df.loc[df["error_type"].eq("type_mismatch"), "state"] = "type_mismatch"
+    df.loc[df["verified"] & ~df["correct"] & ~df["error_type"].isin({"parse_failure", "type_mismatch"}), "state"] = "wrong"
     df.loc[df["correct"], "state"] = "correct"
     df["latency_ms"] = pd.to_numeric(df["latency_ms"], errors="coerce")
     return df
@@ -152,12 +154,18 @@ def leaderboard_rows(evals: pd.DataFrame, task_count: int) -> list[dict[str, Any
             "model": str(model), "provider": str(group["provider"].iloc[0]),
             "attempts": attempts, "verified": verified_count, "correct": correct,
             "api_errors": int(group["api_error"].sum()),
+            "wrong_answers": int(group["error_type"].eq("wrong_answer").sum()),
+            "parse_failures": int(group["error_type"].eq("parse_failure").sum()),
+            "type_mismatches": int(group["error_type"].eq("type_mismatch").sum()),
+            "pending": int(group["state"].eq("unverified").sum()),
             "accuracy": round(100 * correct / verified_count, 1) if verified_count else None,
             "coverage_pct": round(100 * attempts / task_count, 1) if task_count else 0,
             "latency": int(round(float(latencies.median()))) if not latencies.empty else None,
         })
     rows.sort(key=lambda row: (
         row["accuracy"] is None,
+        -row["coverage_pct"],
+        row["api_errors"],
         -(row["accuracy"] if row["accuracy"] is not None else 0),
         row["latency"] if row["latency"] is not None else float("inf"),
     ))
@@ -166,8 +174,7 @@ def leaderboard_rows(evals: pd.DataFrame, task_count: int) -> list[dict[str, Any
         acc = row["accuracy"]
         row["color"] = colors[row["model"]]
         row["tier"] = "none" if acc is None else "high" if acc >= 90 else "mid" if acc >= 75 else "low"
-        pending = row["attempts"] - row["verified"] - row["api_errors"]
-        row["status"] = "Pending" if pending > 0 else "Completed"
+        row["status"] = "Pending" if row["pending"] else "Completed" if row["attempts"] >= task_count else "Partial"
     return [{"rank": rank, **row} for rank, row in enumerate(rows, start=1)]
 
 
@@ -190,10 +197,20 @@ def _fig_json(fig) -> dict:
     return json.loads(fig.to_json())
 
 
-def build_charts(evals: pd.DataFrame) -> dict[str, dict]:
-    if evals.empty:
-        return {}
+def build_charts(evals: pd.DataFrame, tasks: Optional[pd.DataFrame] = None) -> dict[str, dict]:
     charts: dict[str, dict] = {}
+    if tasks is not None and not tasks.empty:
+        task_counts = tasks.groupby("chart_type").size().reindex(CHART_TYPES, fill_value=0).reset_index()
+        task_counts.columns = ["chart_type", "tasks"]
+        fig_types = px.bar(
+            task_counts[task_counts["tasks"] > 0], x="chart_type", y="tasks",
+            labels={"chart_type": "Chart type", "tasks": "Tasks"},
+            color_discrete_sequence=["#7c3aed"],
+        )
+        fig_types.update_layout(showlegend=False)
+        charts["task_types"] = _fig_json(fig_types)
+    if evals.empty:
+        return charts
     verified = evals[evals["verified"]]
     accuracy = model_accuracy(evals)
     scored_models = list(accuracy.index)
@@ -270,11 +287,7 @@ def comparison_matrix(tasks: pd.DataFrame, evals: pd.DataFrame) -> tuple[list[st
     """Return task/model cells with distinct verified, failed, API, and missing states."""
     if evals.empty:
         return [], [], []
-    accuracy = model_accuracy(evals)
-    models = sorted(
-        evals["model_name"].dropna().unique(),
-        key=lambda name: (-(float(accuracy[name]) if name in accuracy.index else -1), str(name)),
-    )
+    models = [row["model"] for row in leaderboard_rows(evals, len(tasks))]
     lookup = {
         (int(row.task_id), row.model_name): (row.state, row.error_type)
         for row in evals.itertuples(index=False)
@@ -289,11 +302,12 @@ def comparison_matrix(tasks: pd.DataFrame, evals: pd.DataFrame) -> tuple[list[st
                 cells.append({"state": "missing", "mark": "—", "label": "Not evaluated", "title": "No evaluation record"})
             else:
                 state = hit[0]
-                labels = {"correct": ("✓", "Correct"), "wrong": ("×", "Incorrect"),
+                labels = {"correct": ("✓", "Correct"), "wrong": ("×", "Wrong answer"),
+                          "parse_failure": ("P", "Parse failure"), "type_mismatch": ("T", "Type mismatch"),
                           "api_error": ("!", "API error"), "unverified": ("?", "Unverified")}
                 mark, label = labels[state]
                 cells.append({"state": state, "mark": mark, "label": label, "title": hit[1] or label})
-        verified_count = sum(c["state"] in {"correct", "wrong"} for c in cells)
+        verified_count = sum(c["state"] in {"correct", "wrong", "parse_failure", "type_mismatch"} for c in cells)
         correct_count = sum(c["state"] == "correct" for c in cells)
         api_errors = sum(c["state"] == "api_error" for c in cells)
         rows.append({
@@ -306,7 +320,7 @@ def comparison_matrix(tasks: pd.DataFrame, evals: pd.DataFrame) -> tuple[list[st
     total_tasks = len(tasks)
     for index, _ in enumerate(models):
         column = [row["cells"][index]["state"] for row in rows]
-        verified_count = sum(state in {"correct", "wrong"} for state in column)
+        verified_count = sum(state in {"correct", "wrong", "parse_failure", "type_mismatch"} for state in column)
         correct_count = sum(state == "correct" for state in column)
         summary.append({
             "correct": correct_count, "verified": verified_count,
