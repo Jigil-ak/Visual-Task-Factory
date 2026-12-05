@@ -107,12 +107,18 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .card-icon { width: 44px; height: 44px; border-radius: 12px; background: var(--brand-soft); color: var(--brand);
              display: grid; place-items: center; flex-shrink: 0; }
 .card-icon svg { width: 22px; height: 22px; }
-.card-title { font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
+.card-title { font-weight: 500; font-size: 18px; letter-spacing: -.01em; }
 .card-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .link { font-weight: 600; font-size: 13px; text-decoration: none; white-space: nowrap; }
 .head-pills { display: flex; gap: 10px; }
 .pill-select { border: 1px solid #dedbea; border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 500; color: var(--ink-2); background: #fff; white-space: nowrap; }
 .plot { width: 100%; min-height: 340px; }
+.plot svg text {
+  font-weight: 400 !important;
+  fill: #000 !important;
+  stroke: none !important;
+  stroke-width: 0 !important;
+}
 
 /* Task preview */
 .preview { display: grid; grid-template-columns: 1.25fr 1fr; gap: 22px; align-items: center; }

@@ -176,9 +176,12 @@ def leaderboard_rows(evals: pd.DataFrame, task_count: int) -> list[dict[str, Any
 # --------------------------------------------------------------------------- #
 _LAYOUT = dict(
     template="plotly_white", height=340, margin=dict(l=10, r=10, t=24, b=10),
-    font=dict(family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif", size=12, color="#475569"),
+    font=dict(family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif", size=11, color="#64748b", weight=400),
     paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-    legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title_text=""),
+    xaxis=dict(tickfont=dict(size=10, color="#64748b", weight=400), title_font=dict(size=11, color="#475569", weight=400)),
+    yaxis=dict(tickfont=dict(size=10, color="#64748b", weight=400), title_font=dict(size=11, color="#475569", weight=400)),
+    legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title_text="",
+                font=dict(size=10, color="#475569", weight=400)),
 )
 
 
@@ -204,7 +207,7 @@ def build_charts(evals: pd.DataFrame) -> dict[str, dict]:
             labels={"accuracy": "", "model": ""},
         )
         fig_lb.update_traces(textposition="outside", cliponaxis=False, width=0.7,
-                             textfont=dict(size=13, color="#0f172a"))
+                             textfont=dict(size=11, color="#334155", weight=400))
         floor = max(0.0, float(accuracy.min()) - 20)
         fig_lb.update_yaxes(range=[floor - floor % 5, 104], ticksuffix="%", gridcolor="#eef0f6")
         fig_lb.update_xaxes(tickangle=-20 if len(leaderboard) > 4 else 0, automargin=True)
@@ -230,6 +233,7 @@ def build_charts(evals: pd.DataFrame) -> dict[str, dict]:
             heat, text_auto=".0f", color_continuous_scale=["#fee2e2", "#ede9fe", "#7c3aed"], zmin=0, zmax=100,
             aspect="auto", labels={"x": "", "y": "", "color": "Accuracy (%)"},
         )
+        fig_heat.update_traces(textfont=dict(size=11, color="#334155", weight=400))
         charts["domain_heatmap"] = _fig_json(fig_heat)
         charts["domain_heatmap"]["layout"]["height"] = max(300, 46 * len(heat))
 
