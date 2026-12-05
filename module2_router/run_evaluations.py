@@ -53,6 +53,8 @@ ON CONFLICT (task_id, model_name) DO UPDATE SET
 def fetch_visual_tasks(
     limit: Optional[int] = None,
     task_ids: Optional[list[int]] = None,
+    domain: Optional[str] = None,
+    difficulty: Optional[str] = None,
 ) -> list[dict[str, Any]]:
     """Load visual reasoning tasks ordered by task_id from PostgreSQL."""
     clauses: list[str] = []
@@ -61,6 +63,12 @@ def fetch_visual_tasks(
     if task_ids:
         clauses.append("task_id = ANY(%s)")
         params.append(task_ids)
+    if domain:
+        clauses.append("domain = %s")
+        params.append(domain)
+    if difficulty:
+        clauses.append("difficulty = %s")
+        params.append(difficulty)
 
     where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     limit_sql = ""
@@ -161,15 +169,17 @@ def run_benchmark(
     force: bool = False,
     retry_errors: bool = False,
     task_ids: Optional[list[int]] = None,
+    domain: Optional[str] = None,
+    difficulty: Optional[str] = None,
     timeout: float = 90.0,
     max_tokens: int = 8192,
 ) -> dict[str, dict[str, Any]]:
     """Run VLM evaluations across all requested models and tasks."""
-    tasks = fetch_visual_tasks(limit=limit, task_ids=task_ids)
+    tasks = fetch_visual_tasks(limit=limit, task_ids=task_ids, domain=domain, difficulty=difficulty)
     if not tasks:
         print(
             "[run_evaluations] No rows found in visual_tasks. "
-            "Run module1_generator/init_db.py, seed_business_data.py, and generate_tasks.py first.",
+            "Run module1_generator/migrate_latest.py first.",
             flush=True,
         )
         return {}
@@ -302,6 +312,16 @@ def parse_args() -> argparse.Namespace:
         help="Optional specific task_id values to evaluate.",
     )
     parser.add_argument(
+        "--domain",
+        choices=["sales", "inventory", "support", "clock"],
+        help="Evaluate only tasks in this domain (for example, clock).",
+    )
+    parser.add_argument(
+        "--difficulty",
+        choices=["easy", "medium", "hard"],
+        help="Evaluate only tasks at this difficulty.",
+    )
+    parser.add_argument(
         "--delay",
         type=float,
         default=1.5,
@@ -361,6 +381,8 @@ def main() -> None:
         force=args.force,
         retry_errors=args.retry_errors,
         task_ids=args.task_ids,
+        domain=args.domain,
+        difficulty=args.difficulty,
         timeout=args.timeout,
         max_tokens=args.max_tokens,
     )

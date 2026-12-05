@@ -12,8 +12,8 @@ import plotly.express as px
 from db.db_utils import fetch_dataframe
 
 DIFF_ORDER = ["easy", "medium", "hard"]
-DOMAINS = ["sales", "inventory", "support"]
-CHART_TYPES = ["bar", "pie", "line", "grouped_bar"]
+DOMAINS = ["sales", "inventory", "support", "clock"]
+CHART_TYPES = ["bar", "pie", "line", "grouped_bar", "clock"]
 ERROR_ORDER = ["none", "wrong_answer", "parse_failure", "type_mismatch", "api_error", "unverified"]
 ERROR_COLORS = {
     "none": "#22c55e", "wrong_answer": "#ef4444", "parse_failure": "#f97316",
@@ -213,7 +213,9 @@ def build_charts(evals: pd.DataFrame, tasks: Optional[pd.DataFrame] = None) -> d
         return charts
     verified = evals[evals["verified"]]
     accuracy = model_accuracy(evals)
-    scored_models = list(accuracy.index)
+    ranking_task_count = len(tasks) if tasks is not None else int(evals["task_id"].nunique())
+    ranked_models = leaderboard_rows(evals, ranking_task_count)
+    scored_models = [row["model"] for row in ranked_models if row["accuracy"] is not None]
 
     if not verified.empty:
         colors = model_colors(scored_models)
@@ -255,7 +257,7 @@ def build_charts(evals: pd.DataFrame, tasks: Optional[pd.DataFrame] = None) -> d
         charts["domain_heatmap"]["layout"]["height"] = max(300, 46 * len(heat))
 
     outcomes = evals.groupby(["model_name", "error_type"]).size().reset_index(name="count")
-    all_models = sorted(evals["model_name"].dropna().unique())
+    all_models = [row["model"] for row in ranked_models]
     fig_err = px.bar(
         outcomes, x="model_name", y="count", color="error_type",
         category_orders={"error_type": ERROR_ORDER, "model_name": all_models},

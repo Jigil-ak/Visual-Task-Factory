@@ -1,8 +1,8 @@
 """Bring a Visual Task Factory database to the latest non-destructive data setup.
 
 This script applies the current schema, seeds any empty business-data tables,
-and idempotently generates the original and advanced visual task sets. It does
-not reset tables or run model APIs.
+and idempotently generates business-chart and clock tasks. It does not reset
+tables or run model APIs.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from db.db_utils import execute_query  # noqa: E402
 from module1_generator.generate_advanced_tasks import main as generate_advanced_tasks  # noqa: E402
+from module1_generator.generate_clock_tasks import generate_clock_tasks  # noqa: E402
 from module1_generator.generate_tasks import generate_all_tasks  # noqa: E402
 from module1_generator.init_db import init_database  # noqa: E402
 from module1_generator.seed_business_data import seed_database  # noqa: E402
@@ -35,13 +36,16 @@ def migrate_latest(seed: int = 42) -> int:
     print("[migrate_latest] Generating advanced tasks idempotently...")
     generate_advanced_tasks()
 
+    print("[migrate_latest] Generating independent clock-image tasks idempotently...")
+    generate_clock_tasks()
+
     rows = execute_query("SELECT COUNT(*) FROM visual_tasks", fetch=True) or [(0,)]
     task_count = int(rows[0][0])
-    if task_count < 36:
-        raise RuntimeError(f"Migration finished with {task_count} tasks; expected at least 36.")
+    if task_count < 60:
+        raise RuntimeError(f"Migration finished with {task_count} tasks; expected at least 60.")
 
     print(f"[migrate_latest] Complete: {task_count} tasks are registered.")
-    print("[migrate_latest] Existing evaluations were left untouched; no model APIs were called.")
+    print("[migrate_latest] Existing benchmark evaluations were left untouched; no model APIs were called.")
     return task_count
 
 
