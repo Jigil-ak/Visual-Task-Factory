@@ -1,19 +1,25 @@
 {% extends "benchmark/base.html" %}
 {% block title %}Comparison Matrix{% endblock %}
-{% block heading %}Live Comparison Matrix{% endblock %}
+{% block heading %}Evaluations{% endblock %}
 {% block subheading %}Every filtered task × every model. Parse failures count as incorrect; API errors and missing runs stay distinct.{% endblock %}
 
 {% block content %}
+{% if query %}
+<div class="banner info">Showing {{ rows|length }} of {{ total_rows }} tasks matching “<b>{{ query }}</b>” · <a href="?{{ qs }}">Clear search</a></div>
+{% endif %}
 {% if not models %}
 <div class="empty"><div class="empty-icon">▦</div><h3>No evaluations match these filters</h3><p>Run Module 2 to populate the comparison matrix.</p></div>
 {% else %}
 <div class="matrix-legend" aria-label="Matrix status legend">
   <span class="legend-item"><b class="state-mark correct">✓</b> Correct</span>
   <span class="legend-item"><b class="state-mark wrong">×</b> Incorrect</span>
+  <span class="legend-item"><b class="state-mark parse_failure">P</b> Parse failure</span>
+  <span class="legend-item"><b class="state-mark type_mismatch">T</b> Type mismatch</span>
   <span class="legend-item"><b class="state-mark api_error">!</b> API error</span>
   <span class="legend-item"><b class="state-mark unverified">?</b> Unverified</span>
   <span class="legend-item"><b class="state-mark missing">—</b> Not evaluated</span>
 </div>
+<div class="matrix-scroll-note">Scroll horizontally to see all models. The task summary stays visible on the right.</div>
 <div class="card flush">
   <div class="table-wrap">
     <table class="table matrix">
@@ -25,6 +31,7 @@
         </tr>
       </thead>
       <tbody>
+      {% if not rows %}<tr><td colspan="99" class="empty-inline">No tasks match your search.</td></tr>{% endif %}
       {% for r in rows %}
         <tr>
           <td class="mono"><a class="task-link" href="{% url 'benchmark:inspector' %}?task={{ r.task_id }}{% if qs %}&{{ qs }}{% endif %}">#{{ r.task_id }}</a></td>

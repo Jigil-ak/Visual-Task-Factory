@@ -64,7 +64,40 @@ CREATE TABLE IF NOT EXISTS model_evaluations (
     UNIQUE(task_id, model_name)
 );
 
+-- Interactive Playground data is kept separate from the benchmark leaderboard.
+CREATE TABLE IF NOT EXISTS manual_cases (
+    case_id BIGSERIAL PRIMARY KEY,
+    source_task_id INT REFERENCES visual_tasks(task_id) ON DELETE SET NULL,
+    image_name TEXT NOT NULL,
+    image_mime_type VARCHAR(100) NOT NULL DEFAULT 'image/png',
+    image_data BYTEA NOT NULL,
+    question TEXT NOT NULL,
+    expected_answer TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+ALTER TABLE manual_cases
+    ADD COLUMN IF NOT EXISTS source_task_id INT REFERENCES visual_tasks(task_id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS manual_runs (
+    run_id BIGSERIAL PRIMARY KEY,
+    case_id BIGINT NOT NULL REFERENCES manual_cases(case_id) ON DELETE CASCADE,
+    model_name VARCHAR(150) NOT NULL,
+    provider VARCHAR(50) NOT NULL,
+    raw_response TEXT,
+    latency_ms INT,
+    error TEXT,
+    review_status VARCHAR(20) NOT NULL DEFAULT 'needs_review'
+        CHECK (review_status IN ('correct', 'incorrect', 'needs_review', 'error')),
+    reviewed_answer TEXT,
+    review_notes TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at TIMESTAMP
+);
+
 -- Indexes for fast dashboard queries
 CREATE INDEX IF NOT EXISTS idx_tasks_domain_diff ON visual_tasks(domain, difficulty);
 CREATE INDEX IF NOT EXISTS idx_evals_model ON model_evaluations(model_name);
 CREATE INDEX IF NOT EXISTS idx_evals_task ON model_evaluations(task_id);
+CREATE INDEX IF NOT EXISTS idx_manual_runs_case ON manual_runs(case_id);
+CREATE INDEX IF NOT EXISTS idx_manual_cases_created ON manual_cases(created_at DESC);

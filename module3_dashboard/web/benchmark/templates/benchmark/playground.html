@@ -1,0 +1,167 @@
+{% extends "benchmark/base.html" %}
+{% block title %}Playground{% endblock %}
+{% block heading %}Playground{% endblock %}
+{% block subheading %}Try a question on one of our images, then record your own review of the model's answer.{% endblock %}
+
+{% block content %}
+<div class="playground-layout">
+  <aside class="playground-history card" aria-label="Saved Playground cases">
+    <div class="playground-history-head">
+      <div class="card-title">Your cases</div>
+      <a class="btn btn-secondary playground-new" href="{% url 'benchmark:playground' %}">New</a>
+    </div>
+    {% if cases %}
+    <nav class="playground-case-list">
+      {% for item in cases %}
+      <a class="playground-case-link {% if selected_case.case_id == item.case_id %}active{% endif %}"
+         href="{% url 'benchmark:playground' %}?case={{ item.case_id }}">
+        <span>{{ item.question|truncatechars:58 }}</span>
+        <small>{{ item.image_name }} · {{ item.created_at|date:"M j, H:i" }}</small>
+      </a>
+      {% endfor %}
+    </nav>
+    {% else %}
+    <p class="playground-history-empty">Your saved image questions will appear here.</p>
+    {% endif %}
+    <p class="playground-private-note">Manual runs and reviews stay separate from benchmark scores.</p>
+  </aside>
+
+  <section class="playground-main">
+    {% if selected_case %}
+    <article class="playground-prompt card">
+      <div class="playground-image-wrap">
+        <img src="{% url 'benchmark:playground_image' selected_case.case_id %}"
+             alt="{{ selected_case.image_name }}" class="playground-image">
+      </div>
+      <div class="playground-question">
+        <div class="playground-kicker">{{ selected_case.image_name }}{% if selected_case.source_task_id %} · From dataset task #{{ selected_case.source_task_id }}{% else %} · Uploaded image{% endif %}</div>
+        <p>{{ selected_case.question }}</p>
+        {% if selected_case.expected_answer %}
+        <div class="expected-answer"><b>Your expected answer</b><span>{{ selected_case.expected_answer }}</span></div>
+        {% endif %}
+      </div>
+    </article>
+
+    <div class="playground-conversation" aria-live="polite">
+      {% for run in runs %}
+      <article class="playground-run card">
+        <header class="playground-run-head">
+          <div><strong>{{ run.model_name }}</strong><span class="muted">{{ run.provider }}{% if run.latency_ms %} · {{ run.latency_ms }} ms{% endif %}</span></div>
+          <span class="review-status {{ run.review_status }}">{% if run.review_status == 'needs_review' %}Needs review{% elif run.review_status == 'correct' %}Correct{% elif run.review_status == 'incorrect' %}Incorrect{% else %}Provider error{% endif %}</span>
+        </header>
+        {% if run.error %}<div class="banner warn">{{ run.error }}</div>{% endif %}
+        {% if run.raw_response %}<pre class="playground-response">{{ run.raw_response }}</pre>
+        {% elif not run.error %}<p class="muted">The model returned an empty response.</p>{% endif %}
+        {% if not run.error %}
+        <form method="post" class="playground-review">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="review">
+          <input type="hidden" name="case_id" value="{{ selected_case.case_id }}">
+          <input type="hidden" name="run_id" value="{{ run.run_id }}">
+          <label>Human review
+            <select name="review_status">
+              <option value="needs_review" {% if run.review_status == 'needs_review' %}selected{% endif %}>Needs review</option>
+              <option value="correct" {% if run.review_status == 'correct' %}selected{% endif %}>Correct</option>
+              <option value="incorrect" {% if run.review_status == 'incorrect' %}selected{% endif %}>Incorrect</option>
+            </select>
+          </label>
+          <label>Correct answer <span class="muted">optional</span>
+            <input type="text" name="reviewed_answer" maxlength="2000" value="{{ run.reviewed_answer|default:'' }}" placeholder="Enter the answer you would accept">
+          </label>
+          <label>Review note <span class="muted">optional</span>
+            <input type="text" name="review_notes" maxlength="4000" value="{{ run.review_notes|default:'' }}" placeholder="Why is it correct or incorrect?">
+          </label>
+          <button class="btn btn-secondary" type="submit">Save review</button>
+        </form>
+        {% endif %}
+      </article>
+      {% empty %}
+      <div class="playground-empty card"><h3>Ask a model about this image</h3><p>Choose a model below to create the first response. You decide whether the answer is correct.</p></div>
+      {% endfor %}
+    </div>
+
+    <form method="post" class="playground-run-form card">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="run">
+      <input type="hidden" name="case_id" value="{{ selected_case.case_id }}">
+      <label>Model
+        <select name="model_name" required>
+          {% for model in model_choices %}<option value="{{ model }}">{{ model }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="btn btn-primary" type="submit">Run model on this image</button>
+      <span class="muted">This makes a live provider API call.</span>
+    </form>
+    {% else %}
+    <div class="playground-welcome card">
+      <div class="playground-welcome-mark">✳</div>
+      <h2>What would you like to test?</h2>
+      <p>Choose an image already in the project data, or upload one. Add a question and optionally record the answer you expect.</p>
+    </div>
+    {% endif %}
+
+    <form method="post" enctype="multipart/form-data" class="playground-composer card">
+      {% csrf_token %}
+      <div class="composer-image-sources">
+        <label class="composer-source">Choose an image from our data
+          <select name="source_task_id" id="source-task">
+            <option value="">Select a saved task image…</option>
+            {% for item in image_tasks %}<option value="{{ item.task_id }}" data-image="{% url 'benchmark:task_image' item.task_id %}">{{ item.label }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="composer-source">Or upload an image
+          <input type="file" name="image" id="upload-image" accept="image/png,image/jpeg,image/webp">
+        </label>
+      </div>
+      <div class="composer-preview" id="composer-preview" hidden>
+        <img id="composer-preview-image" alt="Selected image preview">
+      </div>
+      <label class="composer-question">Your question
+        <textarea name="question" rows="3" maxlength="4000" required placeholder="Ask something about the image…"></textarea>
+      </label>
+      <div class="composer-bottom">
+        <label class="composer-expected">Expected answer <span class="muted">optional</span>
+          <input type="text" name="expected_answer" maxlength="2000" placeholder="Keep this as your private reference">
+        </label>
+        <label class="composer-model">Model
+          <select name="model_name">
+            {% for model in model_choices %}<option value="{{ model }}">{{ model }}</option>{% endfor %}
+          </select>
+        </label>
+        <button class="btn btn-secondary" type="submit" name="action" value="save_new">Save case</button>
+        <button class="btn btn-primary" type="submit" name="action" value="run_new">Save and run</button>
+      </div>
+      <p class="composer-footnote">Uploaded images are normalized to PNG and stored in PostgreSQL so colleagues using the shared database can access them.</p>
+    </form>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const taskImageSelect = document.getElementById('source-task');
+  const imageUpload = document.getElementById('upload-image');
+  const preview = document.getElementById('composer-preview');
+  const previewImage = document.getElementById('composer-preview-image');
+  if (taskImageSelect && imageUpload) {
+    taskImageSelect.addEventListener('change', () => {
+      if (taskImageSelect.value) {
+        imageUpload.value = '';
+        previewImage.src = taskImageSelect.selectedOptions[0].dataset.image;
+        preview.hidden = false;
+      } else if (!imageUpload.files.length) {
+        preview.hidden = true;
+      }
+    });
+    imageUpload.addEventListener('change', () => {
+      if (imageUpload.files.length) {
+        taskImageSelect.value = '';
+        previewImage.src = URL.createObjectURL(imageUpload.files[0]);
+        preview.hidden = false;
+      } else if (!taskImageSelect.value) {
+        preview.hidden = true;
+      }
+    });
+  }
+</script>
+{% endblock %}

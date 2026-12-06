@@ -162,6 +162,14 @@ GROQ_API_KEY=your_groq_key_here
 
 ### 3. Initialize Database, Seed Data & Generate Visual Tasks (Module 1)
 
+Run the repeatable latest migration from the project root to bring any database up to date (applies the current PostgreSQL schema and registers 36 business-chart tasks plus 24 clock-image tasks without deleting existing data or evaluation rows):
+
+```powershell
+python module1_generator/migrate_latest.py
+```
+
+Or run each Module 1 script individually:
+
 Run all Module 1 scripts from the project root:
 
 ```bash

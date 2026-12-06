@@ -30,7 +30,6 @@ RECOMMENDED_FREE_MODELS: dict[str, list[str]] = {
     "google": [
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
-        "gemini-3-flash-preview",
         "gemini-4-hydrogen",
         "gemma-4-26b-a4b-it",
     ],
@@ -137,6 +136,20 @@ def _encode_image_data_uri(image_path: Path) -> str:
         mime_type = "image/png"
     encoded = base64.b64encode(image_path.read_bytes()).decode("utf-8")
     return f"data:{mime_type};base64,{encoded}"
+
+
+def _message_text(value: Any) -> str:
+    """Extract text from string or content-part fields returned by compatible APIs."""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, list):
+        parts = []
+        for part in value:
+            text = part.get("text") if isinstance(part, dict) else getattr(part, "text", None)
+            if isinstance(text, str) and text.strip():
+                parts.append(text.strip())
+        return "\n".join(parts)
+    return ""
 
 
 class VLMRouter:
@@ -295,7 +308,7 @@ class VLMRouter:
         )
         latency_ms = int((time.perf_counter() - t0) * 1000)
         msg = response.choices[0].message if response.choices else None
-        text = (getattr(msg, "content", None) or "").strip() if msg else ""
+        text = _message_text(getattr(msg, "content", None)) if msg else ""
         return text, latency_ms
 
     def _call_openai_compat(
@@ -321,7 +334,10 @@ class VLMRouter:
         )
         latency_ms = int((time.perf_counter() - t0) * 1000)
         msg = response.choices[0].message if response.choices else None
-        text = (getattr(msg, "content", None) or "").strip() if msg else ""
+        text = _message_text(getattr(msg, "content", None)) if msg else ""
+        if not text and msg:
+            # Keep reasoning-only responses visible for diagnosis instead of storing a blank string.
+            text = _message_text(getattr(msg, "reasoning_content", None))
         return text, latency_ms
 
     @retry(

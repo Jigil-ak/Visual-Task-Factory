@@ -22,6 +22,8 @@ EXPECTED_TABLES = [
     "support_tickets",
     "visual_tasks",
     "model_evaluations",
+    "manual_cases",
+    "manual_runs",
 ]
 
 
@@ -56,7 +58,7 @@ def ensure_database_exists() -> None:
 
 
 def init_database() -> None:
-    """Execute db/schema.sql and confirm all 5 required tables exist."""
+    """Execute db/schema.sql and confirm all required tables exist."""
     ensure_database_exists()
     schema_path = PROJECT_ROOT / "db" / "schema.sql"
     print(f"[init_db] Applying schema from: {schema_path}")
@@ -83,7 +85,7 @@ def init_database() -> None:
     if missing:
         raise RuntimeError(f"Missing expected tables after schema execution: {missing}")
 
-    print("\n[init_db] All 5 tables verified successfully.")
+    print(f"\n[init_db] All {len(EXPECTED_TABLES)} tables verified successfully.")
 
 
 if __name__ == "__main__":
