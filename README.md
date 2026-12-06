@@ -7,19 +7,21 @@
 
 **Visual Task Factory** is an end-to-end automated multimodal AI benchmarking platform that evaluates how accurately Vision-Language Models (VLMs) interpret business charts, analog clocks, visual encodings, and quantitative relationships.
 
-Instead of relying on static public benchmarks vulnerable to memorization, the platform generates synthetic enterprise data (**Apex Retail Corp**) and deterministic analog clocks, computes 100% programmatic ground-truth answers before rendering images, evaluates multiple VLMs across six API providers with strict JSON enforcement, verifies responses deterministically, and provides an interactive **Django + Plotly** dashboard with a shared **Manual Review Playground**.
+Instead of relying on static public benchmarks vulnerable to memorization and OCR shortcuts, the platform synthesizes relational enterprise data (**Apex Retail Corp**) and geometric analog clocks in PostgreSQL, computes 100% deterministic ground-truth answers *before* rendering images, routes prompts across six VLM providers with strict JSON enforcement, verifies every response deterministically, and visualizes diagnostics in an interactive **Django + Plotly** dashboard paired with a shared **Manual Review Playground**.
+
+[Why Visual Task Factory?](#why-visual-task-factory) · [Architecture](#architecture) · [Sample Tasks](#sample-generated-tasks) · [Benchmark Results](#benchmark-results-snapshot) · [Quickstart](#quickstart) · [Task Taxonomy](#dataset--task-taxonomy) · [VLM Router](#multi-provider-vlm-router-module2_router) · [Dashboard & Playground](#dashboard-scoring--playground-module3_dashboard) · [Schema](#database-schema-dbschemasql)
 
 ---
 
-## Key Capabilities
+## Why Visual Task Factory?
 
-- **Programmatic 60-Task Benchmark (`module1_generator/`)**:
-  - **36 Business Chart Tasks** (18 base + 18 advanced) across `sales`, `inventory`, and `support` rendered at 150 DPI from live PostgreSQL queries (`bar`, `pie`, `line`, `grouped_bar`).
-  - **24 Analog-Clock Tasks** (`generate_clock_tasks.py`) testing geometric time reading (`easy` with numerals, `medium` without numerals) and multi-clock elapsed-minute reasoning (`hard` dual-face pairs) without requiring business table data.
-  - **One-Command Idempotent Migration** (`migrate_latest.py`) safely brings any database up to the 7-table schema and 60-task dataset without overwriting existing data or evaluation rows.
-- **Unified Multi-Provider VLM Router (`module2_router/`)**: Dispatches multimodal prompts across **Google Gemini**, **NVIDIA NIM**, **Cloudflare Workers AI**, **OpenRouter**, **Groq**, and **Z.AI** with exponential-backoff retries (`tenacity`), domain/difficulty filtering, reasoning-content fallback capture, and latency tracking.
-- **Deterministic Verifier (`module3_dashboard/verifier.py`)**: Extracts strict `{"answer": "<your_answer>"}` JSON payloads, validates `exact`, `boolean`, and tolerance-aware `numeric` answers, and classifies failures into `none`, `wrong_answer`, `parse_failure`, `type_mismatch`, or `api_error`.
-- **Interactive Django Dashboard & Shared Playground (`module3_dashboard/web/`)**: Directly queries PostgreSQL (no separate Django ORM database or migrations) across four views: **Dashboard** (`/`), **Evaluations Matrix** (`/matrix/`), **Task Inspector** (`/inspector/`), and **Playground** (`/playground/`) for ad-hoc image testing and human review stored in `manual_cases` and `manual_runs`.
+- **Zero Training-Data Contamination**: Data and visuals are synthesized on demand from seeded relational tables (`seed=42`) and geometric Pillow coordinates rather than pulled from memorized public datasets.
+- **Anti-Shortcut Visual Stress Design**:
+  - **Easy** charts include gridlines, distinct palettes, and value labels (`exact` answers).
+  - **Medium** charts introduce rotated axes, multi-series lines, grouped bars, and numeral-free clock dials.
+  - **Hard** tasks strip gridlines and value labels using monochrome palettes (`±5%` visual estimation tolerance) or pair two numeral-free analog clocks to compute elapsed minutes (`0%` tolerance).
+- **Fair, Transparent Scoring**: Enforces `{"answer": "<your_answer>"}` JSON output, normalizes currency/percentage formatting, counts parse and type failures as incorrect, and isolates transient `api_error` rate-limit failures under **Provider Success** rather than distorting **Answer Accuracy**.
+- **Full-Stack Reproducibility**: One command (`migrate_latest.py`) builds the 7-table schema and 60-task benchmark, while a zero-ORM Django 5 + Plotly dashboard (`DATABASES = {}`) connects directly to PostgreSQL for evaluation inspection and shared human review.
 
 ---
 
@@ -36,7 +38,7 @@ flowchart LR
     end
 
     PG[("PostgreSQL: visual_task_factory")]
-    IMG["dataset/images/*.png (60 images)"]
+    IMG["dataset/images/*.png (60 images @ 150 DPI / Pillow)"]
 
     Gen1 --> PG
     Gen2 --> PG
@@ -55,7 +57,7 @@ flowchart LR
     Providers --> PG
 
     subgraph M3["Module 3: Verifier & Django Dashboard"]
-        Verifier["verifier.py"] --> Web["Django + Plotly App"]
+        Verifier["verifier.py"] --> Web["Django 5 + Plotly App"]
         Web --> Views["Dashboard / | Evaluations /matrix/ | Inspector /inspector/ | Playground /playground/"]
     end
 
@@ -69,17 +71,49 @@ flowchart LR
 
 ## Sample Generated Tasks
 
-Tasks span `easy`, `medium`, and `hard` difficulty tiers across both analytical business charts and analog-clock perception:
-
-| Easy Chart (`exact`, gridlines + labels) | Medium Chart (`boolean`, grouped bar) | Hard Chart (`numeric`, gridless monochrome) |
+| Easy Chart (`exact`, gridlines + labels) | Medium Chart (`boolean`, grouped bar) | Hard Chart (`numeric ±5%`, monochrome) |
 | :---: | :---: | :---: |
 | ![Easy Sales Bar Chart](dataset/images/sales_bar_easy_001.png) | ![Medium Sales Grouped Bar Chart](dataset/images/sales_grouped_bar_medium_002.png) | ![Hard Sales Bar Chart](dataset/images/sales_bar_hard_001.png) |
-| *Which region generated the highest total revenue?* | *Did Electronics generate higher total profit than Furniture in every region? Answer true or false.* | *What is the approximate difference in total revenue between the highest and second-highest category?* |
+| *Which region generated the highest total revenue?* (`North`) | *Did Electronics generate higher total profit than Furniture in every region?* (`false`) | *What is the approximate difference in total revenue between the highest and second-highest category?* (`60195.79`) |
 
-| Easy Clock (`exact`, with numerals) | Hard Dual Clock (`numeric`, elapsed minutes without numerals) |
+| Easy Clock (`exact`, with numerals) | Hard Dual Clock (`numeric 0% tol`, elapsed minutes without numerals) |
 | :---: | :---: |
 | ![Easy Clock Task](dataset/images/clock_easy_001.png) | ![Hard Dual Clock Task](dataset/images/clock_hard_001.png) |
-| *Read the time shown on the clock. Give your answer in 12-hour HH:MM format.* | *The Start clock shows when an event began and the End clock shows when it finished. How many minutes elapsed?* |
+| *Read the time shown on the clock. Give your answer in 12-hour HH:MM format.* (`08:00`) | *The Start clock shows when an event began and the End clock shows when it finished. How many minutes elapsed?* (`75`) |
+
+---
+
+## Benchmark Results Snapshot
+
+Recorded across **60 tasks**, **9 models**, and **540 live evaluations** (`476` verifier-scored responses, `64` upstream API errors, `0` unverified):
+
+- **Verified Answer Accuracy**: **77.9%** (`371 / 476`) · **Provider Success**: **88.1%** (`476 / 540`)
+- **Outcome Breakdown**: `none` (correct): `371` (`68.7%`) · `wrong_answer`: `91` (`16.9%`) · `api_error`: `64` (`11.9%`) · `parse_failure`: `12` (`2.2%`) · `type_mismatch`: `2` (`0.4%`)
+
+### Model Scorecard (Ranked by Coverage -> Fewer API Errors -> Accuracy)
+
+| # | Model | Provider | Attempted / Verified | Accuracy | API Errors | Median Latency | Status |
+| :---: | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| 1 | `minimaxai/minimax-m3.1-flash` | `nvidia` | `60 / 60` | **98.3%** | `0` | `11,960 ms` | Completed |
+| 2 | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `nvidia` | `60 / 60` | **85.0%** | `0` | `8,768 ms` | Completed |
+| 3 | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | `nvidia` | `60 / 60` | **75.0%** | `0` | `9,571 ms` | Completed |
+| 4 | `gemini-3.1-flash-lite` | `google` | `60 / 60` | **63.3%** | `0` | `2,020 ms` | Completed |
+| 5 | `@cf/meta/llama-4-scout-17b-16e-instruct` | `cloudflare` | `60 / 60` | **40.0%** | `0` | `1,644 ms` | Completed |
+| 6 | `@cf/qwen/qwen3.8-27b` | `cloudflare` | `60 / 54` | **98.1%** | `6` | `11,052 ms` | Completed |
+| 7 | `nvidia/nemotron-3.5-super-vl:free` | `openrouter` | `60 / 54` | **85.2%** | `6` | `7,524 ms` | Completed |
+| 8 | `@cf/mistralai/mistral-small-3.1-24b-instruct` | `cloudflare` | `60 / 36` | **66.7%** | `24` | `1,548 ms` | Completed |
+| 9 | `gemini-3-flash-preview` | `google` | `60 / 32` | **96.9%** | `28` | `5,179 ms` | Completed |
+
+### Key Empirical Finding: Business Charts vs. Analog Clocks
+
+Comparing the four models with `60 / 60` verified coverage reveals how strongly many VLMs rely on text/OCR cues over pure spatial hand-angle perception:
+
+| Model | Business Charts (`36` tasks) | Analog Clocks (`24` tasks) | Overall (`60` tasks) |
+| :--- | :---: | :---: | :---: |
+| `minimaxai/minimax-m3.1-flash` | `97.2%` (`35/36`) | **`100.0%` (`24/24`)** | `98.3%` |
+| `nvidia/nemotron-3.5-super-vl-120b-a12b` | `94.4%` (`34/36`) | `70.8%` (`17/24`) | `85.0%` |
+| `gemini-3.1-flash-lite` | `83.3%` (`30/36`) | `33.3%` (`8/24`) | `63.3%` |
+| `@cf/meta/llama-4-scout-17b-16e-instruct` | `66.7%` (`24/36`) | **`0.0%` (`0/24`)** | `40.0%` |
 
 ---
 
@@ -288,9 +322,9 @@ Respond ONLY with valid JSON in this exact format without any extra text: {"answ
 
 ## Multi-Provider VLM Router (`module2_router/`)
 
-`VLMRouter` (`module2_router/model_clients.py`) supports automatic provider routing from model IDs as well as explicit `provider:model_id` prefixes (for example, `nvidia:google/gemma-3-12b-it` or `openrouter:nvidia/nemotron-3.5-super-vl:free`). OpenAI-compatible responses also fall back to `reasoning_content` when `content` is empty so reasoning-only outputs are preserved for inspection.
+`VLMRouter` (`module2_router/model_clients.py`) runs deterministic `temperature=0.0` inference with automatic provider routing from model IDs as well as explicit `provider:model_id` prefixes (e.g., `nvidia:google/gemma-3-12b-it` or `openrouter:nvidia/nemotron-3.5-super-vl:free`). It retries transient `408`/`409`/`429`/`5xx`/network errors via `tenacity` (up to 4 total attempts with exponential backoff), fails fast on missing keys or zero-quota errors via `NonRetryableProviderError`, and preserves `reasoning_content` when OpenAI-compatible responses return blank `content`.
 
-| Provider | Required `.env` Variable(s) | SDK / Transport | Verified Free-Tier Vision Models |
+| Provider | Required `.env` Variable(s) | SDK / Transport | Verified Free-Tier Vision Models (`RECOMMENDED_FREE_MODELS`) |
 | :--- | :--- | :--- | :--- |
 | `google` | `GEMINI_API_KEY` | `google-genai` (`PIL.Image`) | `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-4-hydrogen`, `gemma-4-26b-a4b-it` |
 | `nvidia` | `NVIDIA_API_KEY` | OpenAI-compatible (`integrate.api.nvidia.com/v1`) | `nvidia/nemotron-3.5-super-vl-120b-a12b`, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`, `minimaxai/minimax-m3.1-flash`, `stepfun-ai/step-5-preview`, `thinkingmachines/inkling-2-small` |
@@ -303,8 +337,8 @@ Respond ONLY with valid JSON in this exact format without any extra text: {"answ
 
 | Flag | Description |
 | :--- | :--- |
-| `--models M1 M2 ...` | Space-separated VLM identifiers to benchmark |
-| `--recommended` | Run the curated 6-model lineup for configured `.env` keys |
+| `--models M1 M2 ...` | Space-separated VLM identifiers to benchmark (supports any provider/model ID) |
+| `--recommended` | Run the curated 6-model `DEFAULT_RECOMMENDED_MODELS` lineup for configured `.env` keys |
 | `--list-models` | Display configured `.env` provider status and verified free models |
 | `--domain {sales,inventory,support,clock}` | Evaluate only tasks in the selected domain |
 | `--difficulty {easy,medium,hard}` | Evaluate only tasks at the selected difficulty |
@@ -320,14 +354,14 @@ Respond ONLY with valid JSON in this exact format without any extra text: {"answ
 
 ## Dashboard, Scoring & Playground (`module3_dashboard/`)
 
-The Django web application queries PostgreSQL directly through `db/db_utils.py` and uses cookie-based messages with `DATABASES = {}` in `vtf_site/settings.py`.
+The Django 5 web application operates without a separate Django database (`DATABASES = {}` in `vtf_site/settings.py`, cookie-backed messages, parameterized `psycopg2` queries via `db/db_utils.py`) and enforces upload hardening on the Playground (`PNG`/`JPEG`/`WEBP` only, `< 10 MB`, `<= 30 MP`, EXIF orientation normalization, `X-Content-Type-Options: nosniff`).
 
 | Route | Page | What It Displays |
 | :--- | :--- | :--- |
-| `/` | **Dashboard** | KPI cards (`Tasks Generated`, `Verified Answers`, `Avg. Model Accuracy`, `Models Evaluated`), **Task Preview** (hardest task in view), Plotly charts (model leaderboard, difficulty drop-off, evaluation outcomes, latency box plot, domain heatmap, tasks by chart type), and the detailed **Evaluation Results** scorecard |
+| `/` | **Dashboard** | KPI cards (`Tasks Generated`, `Verified Answers`, `Avg. Model Accuracy`, `Models Evaluated`), **Task Preview** (hardest task in view), Plotly charts (model leaderboard, difficulty drop-off, evaluation outcomes, latency box plot, domain heatmap, tasks by chart type), and the **Evaluation Results** scorecard |
 | `/matrix/` | **Evaluations** | Task-by-model matrix with search (`?q=...` by task ID, question, domain, chart type, or difficulty) and 7 distinct states (`✓` Correct, `×` Wrong answer, `P` Parse failure, `T` Type mismatch, `!` API error, `?` Unverified, `—` Not evaluated) |
 | `/inspector/` | **Task Inspector** | Task selector with toggle for errors/unverified answers, task image, question, ground truth, `metadata_json`, and per-model parsed/raw responses and verifier diagnostics |
-| `/playground/` | **Playground** | Shared manual testing workspace: pick a dataset task image or upload PNG/JPEG/WebP images (< 10 MB, normalized to PNG in PostgreSQL), run any recommended model live, and record manual reviews (`needs_review`, `correct`, `incorrect`, accepted answer, and notes) separately from benchmark scores |
+| `/playground/` | **Playground** | Shared manual testing workspace: pick a dataset task image or upload an image (stored as normalized PNG bytes in PostgreSQL), run any model in `DEFAULT_RECOMMENDED_MODELS` live, and record manual reviews (`needs_review`, `correct`, `incorrect`, accepted answer, and notes) separately from benchmark scores |
 
 ### Sidebar & Scoring Formulas
 
